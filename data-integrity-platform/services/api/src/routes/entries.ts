@@ -1,0 +1,457 @@
+import { Router, Request, Response, NextFunction } from "express";
+import { z } from "zod";
+import { keccak256, concat } from "ethers";
+import { createEntry, getEntryById, listEntries } from "../services/entry.service";
+import { getEntryL2ProofData, getEntryL1ProofData } from "../services/anchor.service";
+import { AppError } from "../middleware/error";
+import { isValidUUID } from "../utils/validation";
+import type { VerificationStep, SingleEntryProof, HashAlgorithm } from "../shared/types";
+
+const HASH_ALGORITHM: HashAlgorithm = {
+  data_hash: "keccak256(UTF8(deterministicStringify(payload)))",
+  deterministicStringify: "JSON.stringify with recursive alphabetical key sorting",
+  tree_nodes: "keccak256(concat(left_bytes, right_bytes))",
+};
+
+const router = Router();
+
+const createEntrySchema = z.object({
+  client_id: z.string().min(1, "client_id is required"),
+  payload: z.record(z.unknown()).refine((val) => val !== null, {
+    message: "payload must be a non-null object",
+  }),
+  tags: z
+    .array(z.string().trim().min(1).max(50))
+    .max(20)
+    .default([])
+    .transform((tags) => [...new Set(tags.map((t) => t.toLowerCase()))]),
+});
+
+const listEntriesSchema = z.object({
+  client_id: z.string().optional(),
+  status: z
+    .enum(["pending", "anchored_l2", "anchored_l1"])
+    .optional(),
+  tags: z
+    .string()
+    .optional()
+    .transform((val) =>
+      val
+        ? val.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean)
+        : undefined,
+    ),
+  tags_mode: z.enum(["and", "or"]).default("and"),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.coerce.number().int().positive().optional(),
+});
+
+router.post(
+  "/",
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = createEntrySchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(
+          400,
+          parsed.error.errors.map((e) => e.message).join(", "),
+        );
+      }
+
+      const entry = await createEntry(parsed.data.client_id, parsed.data.payload, parsed.data.tags);
+      res.status(201).json({ data: entry });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.get(
+  "/",
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = listEntriesSchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(
+          400,
+          parsed.error.errors.map((e) => e.message).join(", "),
+        );
+      }
+
+      const result = await listEntries(parsed.data);
+      res.json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// GET /api/v1/entries/proofs/by-client/:client_id
+router.get(
+  "/proofs/by-client/:client_id",
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const clientId = req.params.client_id as string;
+      if (!clientId || clientId.trim().length === 0) {
+        throw new AppError(400, "client_id is required");
+      }
+
+      // Parse optional tag filters
+      const tagsParam = req.query.tags as string | undefined;
+      const parsedTags = tagsParam
+        ? tagsParam.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean)
+        : undefined;
+      const tagsMode = (req.query.tags_mode as string) === "or" ? "or" as const : "and" as const;
+
+      // Get all anchored entries for this client
+      const result = await listEntries({
+        client_id: clientId,
+        limit: 200,
+        tags: parsedTags,
+        tags_mode: tagsMode,
+      });
+
+      const anchoredEntries = result.entries.filter(
+        (e) => e.status === "anchored_l2" || e.status === "anchored_l1",
+      );
+
+      if (anchoredEntries.length === 0) {
+        throw new AppError(
+          404,
+          "No anchored entries found for this client_id",
+        );
+      }
+
+      const proofs = [];
+
+      for (const entry of anchoredEntries) {
+        const l2Data = await getEntryL2ProofData(entry.id);
+        if (!l2Data) continue;
+
+        const treeConfig = l2Data.anchor.tree_config as Record<string, unknown>;
+        const paddedSize = (treeConfig.paddedSize as number) || 0;
+        const treeSize =
+          (treeConfig.treeSize as number) || Number(l2Data.anchor.tree_size);
+
+        const siblings = l2Data.merkle_path as Array<{
+          hash: string;
+          position: "left" | "right";
+        }>;
+        const dataHash = (l2Data.entry.data_hash as string).trim();
+
+        const l2VerificationSteps = buildVerificationSteps(dataHash, siblings);
+
+        const proof: SingleEntryProof = {
+          version: "1.0",
+          type: "single_entry_proof",
+          generated_at: new Date().toISOString(),
+          hash_algorithm: HASH_ALGORITHM,
+          l2: {
+            anchor: {
+              id: l2Data.anchor.id as string,
+              chain: l2Data.anchor.chain as string,
+              tx_hash: l2Data.anchor.tx_hash as string | null,
+              merkle_root: l2Data.anchor.merkle_root as string,
+              anchored_at: l2Data.anchor.anchored_at as string,
+            },
+            tree: {
+              config: {
+                hash_function: "keccak-256",
+                leaf_encoding: "raw-hash",
+                padding_strategy: "duplicate-last",
+                sort_leaves: false,
+              },
+              total_leaves: treeSize,
+              padded_size: paddedSize,
+            },
+            merkle_proof: { siblings },
+            verification_steps: l2VerificationSteps,
+          },
+          l1: null,
+          entry: {
+            leaf_index: l2Data.leaf_index,
+            entry_id: l2Data.entry.id as string,
+            client_id: l2Data.entry.client_id as string,
+            tags: (l2Data.entry.tags as string[]) || [],
+            payload: l2Data.entry.payload,
+            data_hash: dataHash,
+            created_at: l2Data.entry.created_at as string,
+            sequence_number: l2Data.entry.sequence_number as number,
+          },
+          verification: {
+            instructions:
+              "Pour vérifier : 1) hash le payload avec keccak-256 pour obtenir data_hash. 2) Remonte l'arbre L2 en appliquant les siblings. 3) Si ancré L1, remonte l'arbre L1 avec la merkle_root L2 comme feuille.",
+            expected_l2_root: l2Data.anchor.merkle_root as string,
+            expected_l1_root: null,
+          },
+        };
+
+        // Add L1 proof if anchored
+        if (entry.status === "anchored_l1") {
+          const l1Data = await getEntryL1ProofData(entry.id);
+          if (l1Data) {
+            const l1Config = l1Data.anchor_l1.tree_config as Record<string, unknown>;
+            const l1PaddedSize = (l1Config.paddedSize as number) || 0;
+            const l1TreeSize =
+              (l1Config.treeSize as number) || Number(l1Data.anchor_l1.tree_size);
+
+            const l1Siblings = l1Data.merkle_path as Array<{
+              hash: string;
+              position: "left" | "right";
+            }>;
+            const l1VerificationSteps = buildVerificationSteps(
+              l1Data.l2_merkle_root,
+              l1Siblings,
+            );
+
+            proof.l1 = {
+              anchor: {
+                id: l1Data.anchor_l1.id as string,
+                chain: l1Data.anchor_l1.chain as string,
+                tx_hash: l1Data.anchor_l1.tx_hash as string | null,
+                merkle_root: l1Data.anchor_l1.merkle_root as string,
+                anchored_at: l1Data.anchor_l1.anchored_at as string,
+              },
+              tree: {
+                config: {
+                  hash_function: "keccak-256",
+                  leaf_encoding: "raw-hash",
+                  padding_strategy: "duplicate-last",
+                  sort_leaves: false,
+                },
+                total_leaves: l1TreeSize,
+                padded_size: l1PaddedSize,
+              },
+              l2_merkle_root: l1Data.l2_merkle_root,
+              leaf_index: l1Data.leaf_index,
+              merkle_proof: { siblings: l1Siblings },
+              verification_steps: l1VerificationSteps,
+            };
+
+            proof.verification.expected_l1_root = l1Data.anchor_l1.merkle_root as string;
+          }
+        }
+
+        proofs.push(proof);
+      }
+
+      // Download mode
+      const download = req.query.download === "true";
+      if (download) {
+        const fileName = `proofs_client_${clientId}.json`;
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${fileName}"`,
+        );
+        res.send(JSON.stringify({ data: { client_id: clientId, total: proofs.length, proofs } }, null, 2));
+        return;
+      }
+
+      res.json({ data: { client_id: clientId, total: proofs.length, proofs } });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.get(
+  "/:id",
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      if (!isValidUUID(id)) {
+        throw new AppError(400, "Invalid entry ID format");
+      }
+
+      const entry = await getEntryById(id);
+      if (!entry) {
+        throw new AppError(404, "Entry not found");
+      }
+
+      res.json({ data: entry });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+function buildVerificationSteps(
+  dataHash: string,
+  siblings: Array<{ hash: string; position: "left" | "right" }>,
+): VerificationStep[] {
+  const steps: VerificationStep[] = [];
+  let current = dataHash;
+  for (let i = 0; i < siblings.length; i++) {
+    const s = siblings[i];
+    const left = s.position === "right" ? current : s.hash;
+    const right = s.position === "right" ? s.hash : current;
+    const result = keccak256(concat([left, right]));
+    steps.push({
+      step: i,
+      current_hash: current,
+      sibling_hash: s.hash,
+      sibling_position: s.position,
+      computation: `keccak256(${left} + ${right})`,
+      result,
+    });
+    current = result;
+  }
+  return steps;
+}
+
+// GET /api/v1/entries/:id/proof
+router.get(
+  "/:id/proof",
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      if (!isValidUUID(id)) {
+        throw new AppError(400, "Invalid entry ID format");
+      }
+
+      const entry = await getEntryById(id);
+      if (!entry) throw new AppError(404, "Entry not found");
+
+      if (entry.status === "pending") {
+        throw new AppError(
+          409,
+          "Entry has not been anchored yet. Trigger an L2 anchoring first.",
+        );
+      }
+
+      // Get L2 proof data
+      const l2Data = await getEntryL2ProofData(id);
+      if (!l2Data) {
+        throw new AppError(404, "L2 proof data not found for this entry");
+      }
+
+      const treeConfig = l2Data.anchor.tree_config as Record<string, unknown>;
+      const paddedSize = (treeConfig.paddedSize as number) || 0;
+      const treeSize =
+        (treeConfig.treeSize as number) || Number(l2Data.anchor.tree_size);
+
+      const siblings = l2Data.merkle_path as Array<{
+        hash: string;
+        position: "left" | "right";
+      }>;
+      const dataHash = (l2Data.entry.data_hash as string).trim();
+
+      const l2VerificationSteps = buildVerificationSteps(dataHash, siblings);
+
+      const proof: SingleEntryProof = {
+        version: "1.0",
+        type: "single_entry_proof",
+        generated_at: new Date().toISOString(),
+        hash_algorithm: HASH_ALGORITHM,
+        l2: {
+          anchor: {
+            id: l2Data.anchor.id as string,
+            chain: l2Data.anchor.chain as string,
+            tx_hash: l2Data.anchor.tx_hash as string | null,
+            merkle_root: l2Data.anchor.merkle_root as string,
+            anchored_at: l2Data.anchor.anchored_at as string,
+          },
+          tree: {
+            config: {
+              hash_function: "keccak-256",
+              leaf_encoding: "raw-hash",
+              padding_strategy: "duplicate-last",
+              sort_leaves: false,
+            },
+            total_leaves: treeSize,
+            padded_size: paddedSize,
+          },
+          merkle_proof: { siblings },
+          verification_steps: l2VerificationSteps,
+        },
+        l1: null,
+        entry: {
+          leaf_index: l2Data.leaf_index,
+          entry_id: l2Data.entry.id as string,
+          client_id: l2Data.entry.client_id as string,
+          tags: (l2Data.entry.tags as string[]) || [],
+          payload: l2Data.entry.payload,
+          data_hash: dataHash,
+          created_at: l2Data.entry.created_at as string,
+          sequence_number: l2Data.entry.sequence_number as number,
+        },
+        verification: {
+          instructions:
+            "Pour vérifier : 1) hash le payload avec keccak-256 pour obtenir data_hash. 2) Remonte l'arbre L2 en appliquant les siblings. 3) Si ancré L1, remonte l'arbre L1 avec la merkle_root L2 comme feuille.",
+          expected_l2_root: l2Data.anchor.merkle_root as string,
+          expected_l1_root: null,
+        },
+      };
+
+      // If anchored_l1, add L1 proof chain
+      if (entry.status === "anchored_l1") {
+        const l1Data = await getEntryL1ProofData(id);
+        if (l1Data) {
+          const l1Config = l1Data.anchor_l1.tree_config as Record<
+            string,
+            unknown
+          >;
+          const l1PaddedSize = (l1Config.paddedSize as number) || 0;
+          const l1TreeSize =
+            (l1Config.treeSize as number) ||
+            Number(l1Data.anchor_l1.tree_size);
+
+          const l1Siblings = l1Data.merkle_path as Array<{
+            hash: string;
+            position: "left" | "right";
+          }>;
+          const l1VerificationSteps = buildVerificationSteps(
+            l1Data.l2_merkle_root,
+            l1Siblings,
+          );
+
+          proof.l1 = {
+            anchor: {
+              id: l1Data.anchor_l1.id as string,
+              chain: l1Data.anchor_l1.chain as string,
+              tx_hash: l1Data.anchor_l1.tx_hash as string | null,
+              merkle_root: l1Data.anchor_l1.merkle_root as string,
+              anchored_at: l1Data.anchor_l1.anchored_at as string,
+            },
+            tree: {
+              config: {
+                hash_function: "keccak-256",
+                leaf_encoding: "raw-hash",
+                padding_strategy: "duplicate-last",
+                sort_leaves: false,
+              },
+              total_leaves: l1TreeSize,
+              padded_size: l1PaddedSize,
+            },
+            l2_merkle_root: l1Data.l2_merkle_root,
+            leaf_index: l1Data.leaf_index,
+            merkle_proof: { siblings: l1Siblings },
+            verification_steps: l1VerificationSteps,
+          };
+
+          proof.verification.expected_l1_root = l1Data.anchor_l1
+            .merkle_root as string;
+        }
+      }
+
+      // Download mode
+      const download = req.query.download === "true";
+      if (download) {
+        const fileName = `proof_entry_${id}.json`;
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${fileName}"`,
+        );
+        res.send(JSON.stringify({ data: proof }, null, 2));
+        return;
+      }
+
+      res.json({ data: proof });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+export default router;

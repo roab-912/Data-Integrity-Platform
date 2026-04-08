@@ -1,0 +1,67 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: integrity
+      POSTGRES_PASSWORD: integrity
+      POSTGRES_DB: integrity
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./services/db/init:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U integrity -d integrity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://integrity:integrity@db:5432/integrity
+      PORT: "3000"
+      NODE_ENV: development
+      ANCHORING_URL: http://anchoring:3001
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - proof-data:/data/proofs:ro
+    networks:
+      - internal
+
+  anchoring:
+    build:
+      context: .
+      dockerfile: services/anchoring/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://integrity:integrity@db:5432/integrity
+      PORT: "3001"
+      L2_RPC_URL: ${L2_RPC_URL:-}
+      L2_PRIVATE_KEY: ${L2_PRIVATE_KEY:-}
+      L1_RPC_URL: ${L1_RPC_URL:-}
+      L1_PRIVATE_KEY: ${L1_PRIVATE_KEY:-}
+      BLOCKCHAIN_PROCESSOR_INTERVAL: ${BLOCKCHAIN_PROCESSOR_INTERVAL:-30000}
+      BLOCKCHAIN_TX_TIMEOUT: ${BLOCKCHAIN_TX_TIMEOUT:-600000}
+    volumes:
+      - proof-data:/data/proofs
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+  proof-data:
+
+networks:
+  internal:
+    driver: bridge

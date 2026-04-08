@@ -1,0 +1,26 @@
+{
+  "l2": {
+    "cron": {
+      "enabled": true,
+      "schedule": "0 * * * *",
+      "comment": "Toutes les heures"
+    },
+    "blockchain": {
+      "chain": "ethereum sepolia",
+      "chain_id": 11155111,
+      "contract_address": "0xc81813A133667Ee7554e20BA9941994b41a44e61"
+    }
+  },
+  "l1": {
+    "cron": {
+      "enabled": true,
+      "schedule": "0 3 * * *",
+      "comment": "Tous les jours à 3h du matin"
+    },
+    "blockchain": {
+      "chain": "ethereum sepolia",
+      "chain_id": 11155111,
+      "contract_address": "0xFBfaEA0FBd7A9A82c9e482C454E2d7e43913e8Ab"
+    }
+  }
+}

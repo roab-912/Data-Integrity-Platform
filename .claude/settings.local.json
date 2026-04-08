@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(npx tsc:*)",
+      "Bash(node --test dist/__tests__/hash.test.js)",
+      "Bash(BASE=\"c:/Users/Barbi/iCloudDrive/Code/ROAB/On-Premise/Docker Version/data-integrity-platform\")",
+      "Bash(mkdir -p \"$BASE/services/anchoring/src/shared\" \"$BASE/services/api/src/shared\")",
+      "Bash(cp \"$BASE/shared/\"*.ts \"$BASE/services/anchoring/src/shared/\")",
+      "Bash(cp \"$BASE/shared/\"*.ts \"$BASE/services/api/src/shared/\")",
+      "Bash(node --test dist/merkle/tree.test.js)",
+      "Bash(mv \"$BASE/services/api/src/index 2.ts\" \"$BASE/services/api/src/index.ts\")",
+      "Bash(mv \"$BASE/services/api/src/routes/entries 2.ts\" \"$BASE/services/api/src/routes/entries.ts\")",
+      "Bash(cp \"$BASE/shared/types.ts\" \"$BASE/services/api/src/shared/types.ts\")",
+      "Bash(cp \"$BASE/shared/types.ts\" \"$BASE/services/anchoring/src/shared/types.ts\")",
+      "Bash(ls \"c:/Users/Barbi/iCloudDrive/Code/ROAB/On-Premise/Docker Version/data-integrity-platform/docker-compose\"*)",
+      "Bash(git add:*)",
+      "Bash(git commit -m ':*)",
+      "Bash(git branch:*)",
+      "Bash(git checkout:*)"
+    ]
+  }
+}

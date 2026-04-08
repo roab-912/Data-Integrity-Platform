@@ -1,0 +1,950 @@
+import { OpenAPIV3 } from "./types/openapi";
+
+// ── Shared reusable schemas ──────────────────────────────────
+
+const entrySchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["id", "client_id", "payload", "data_hash", "sequence_number", "created_at", "status"],
+  properties: {
+    id: { type: "string", format: "uuid", description: "Identifiant unique de l'ecriture (UUID v4, genere automatiquement)." },
+    client_id: { type: "string", description: "Identifiant du client ayant soumis l'ecriture. Utilise pour filtrer et regrouper les ecritures.", example: "client-abc" },
+    payload: { type: "object", description: "Donnees JSON arbitraires soumises par le client. Ce contenu est hashe en keccak-256 pour produire data_hash.", example: { document: "facture-001", amount: 1500 } },
+    data_hash: { type: "string", description: "Hash keccak-256 du payload (stringify deterministe avec tri des cles). Format : 0x suivi de 64 caracteres hexadecimaux.", example: "0xabc123def456789abc123def456789abc123def456789abc123def456789abcdef" },
+    sequence_number: { type: "integer", description: "Numero de sequence global, auto-incremente. Utilise pour la pagination par curseur et garantir l'ordre d'insertion.", example: 1 },
+    created_at: { type: "string", format: "date-time", description: "Date et heure de creation de l'ecriture (ISO 8601, UTC)." },
+    first_anchor_l2_id: { type: "string", format: "uuid", nullable: true, description: "ID du premier ancrage L2 ayant inclus cette ecriture. null si pas encore ancree." },
+    latest_anchor_l2_id: { type: "string", format: "uuid", nullable: true, description: "ID du dernier ancrage L2 ayant inclus cette ecriture. null si pas encore ancree." },
+    status: {
+      type: "string",
+      enum: ["pending", "anchored_l2", "anchored_l1"],
+      description: "Statut de l'ecriture dans le cycle d'ancrage : pending = en attente, anchored_l2 = ancree en L2 (horaire), anchored_l1 = ancree en L1 Ethereum (journalier).",
+      example: "pending",
+    },
+    tags: {
+      type: "array",
+      items: { type: "string" },
+      description: "Tags libres associes a l'ecriture pour classification (ex: administratif, financier). Immutables apres creation.",
+      example: ["financier", "urgent"],
+    },
+  },
+};
+
+const anchorL2Schema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["id", "chain", "merkle_root", "tree_size", "tree_config", "anchored_at", "status"],
+  properties: {
+    id: { type: "string", format: "uuid", description: "Identifiant unique de l'ancrage L2 (UUID v4)." },
+    chain: { type: "string", description: "Nom de la blockchain L2 utilisee pour cet ancrage.", example: "local" },
+    tx_hash: { type: "string", nullable: true, description: "Hash de la transaction blockchain. null tant que l'ecriture on-chain n'est pas effectuee.", example: "0x..." },
+    merkle_root: { type: "string", description: "Racine de l'arbre de Merkle L2, calculee a partir des data_hash des ecritures du batch. Format : 0x + 64 hex.", example: "0xabc...def" },
+    tree_size: { type: "integer", description: "Nombre d'ecritures originales (feuilles) dans l'arbre de Merkle, avant padding.", example: 5 },
+    tree_config: {
+      type: "object",
+      description: "Configuration de l'arbre de Merkle : fonction de hash, encodage des feuilles, strategie de padding.",
+      properties: {
+        hashFunction: { type: "string", description: "Algorithme de hash utilise.", example: "keccak-256" },
+        leafEncoding: { type: "string", description: "Encodage des feuilles.", example: "raw-hash" },
+        paddingStrategy: { type: "string", description: "Strategie de padding pour arrondir a une puissance de 2.", example: "duplicate-last" },
+        sortLeaves: { type: "boolean", description: "Indique si les feuilles sont triees avant construction.", example: false },
+        treeSize: { type: "integer", description: "Nombre de feuilles originales.", example: 5 },
+        paddedSize: { type: "integer", description: "Taille apres padding (puissance de 2).", example: 8 },
+      },
+    },
+    anchored_at: { type: "string", format: "date-time", description: "Date et heure de l'ancrage (ISO 8601, UTC)." },
+    status: {
+      type: "string",
+      enum: ["pending", "confirmed", "failed"],
+      description: "Statut de l'ancrage : pending = en attente de confirmation blockchain, confirmed = confirme, failed = echec.",
+    },
+    l1_anchor_id: { type: "string", format: "uuid", nullable: true, description: "ID de l'ancrage L1 qui inclut cet ancrage L2. null si pas encore ancre en L1." },
+    entries_count: { type: "integer", description: "Nombre d'ecritures incluses dans cet ancrage L2.", example: 5 },
+  },
+};
+
+const anchorL1Schema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["id", "chain", "merkle_root", "tree_size", "tree_config", "anchored_at", "status"],
+  properties: {
+    id: { type: "string", format: "uuid", description: "Identifiant unique de l'ancrage L1 (UUID v4)." },
+    chain: { type: "string", description: "Nom de la blockchain L1 utilisee (ex: ethereum).", example: "ethereum" },
+    tx_hash: { type: "string", nullable: true, description: "Hash de la transaction Ethereum. null tant que l'ecriture on-chain n'est pas effectuee.", example: "0x..." },
+    merkle_root: { type: "string", description: "Racine de l'arbre de Merkle L1, calculee a partir des merkle_root des ancrages L2 du batch. Format : 0x + 64 hex.", example: "0xabc...def" },
+    tree_size: { type: "integer", description: "Nombre d'ancrages L2 originaux (feuilles) dans l'arbre de Merkle L1, avant padding.", example: 3 },
+    tree_config: {
+      type: "object",
+      description: "Configuration de l'arbre de Merkle L1.",
+      properties: {
+        hashFunction: { type: "string", example: "keccak-256" },
+        leafEncoding: { type: "string", example: "raw-hash" },
+        paddingStrategy: { type: "string", example: "duplicate-last" },
+        sortLeaves: { type: "boolean", example: false },
+        treeSize: { type: "integer", example: 3 },
+        paddedSize: { type: "integer", example: 4 },
+      },
+    },
+    anchored_at: { type: "string", format: "date-time", description: "Date et heure de l'ancrage L1 (ISO 8601, UTC)." },
+    status: {
+      type: "string",
+      enum: ["pending", "confirmed", "failed"],
+      description: "Statut de l'ancrage L1 : pending = en attente de confirmation blockchain, confirmed = confirme, failed = echec.",
+    },
+    l2_anchors_count: { type: "integer", description: "Nombre d'ancrages L2 inclus dans cet ancrage L1.", example: 3 },
+  },
+};
+
+const errorResponse: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["error"],
+  properties: {
+    error: { type: "string", description: "Message d'erreur decrivant le probleme." },
+  },
+};
+
+const siblingSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["hash", "position"],
+  properties: {
+    hash: { type: "string", description: "Hash du noeud frere dans l'arbre de Merkle. Format : 0x + 64 hex.", example: "0xabc...def" },
+    position: { type: "string", enum: ["left", "right"], description: "Position du frere par rapport au noeud courant. 'left' = le frere est a gauche, 'right' = le frere est a droite." },
+  },
+};
+
+const anchorInfoSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["id", "chain", "merkle_root", "anchored_at"],
+  properties: {
+    id: { type: "string", format: "uuid", description: "Identifiant unique de l'ancrage." },
+    chain: { type: "string", description: "Nom de la blockchain utilisee." },
+    tx_hash: { type: "string", nullable: true, description: "Hash de la transaction blockchain. null si pas encore ecrit on-chain." },
+    merkle_root: { type: "string", description: "Racine de l'arbre de Merkle." },
+    anchored_at: { type: "string", format: "date-time", description: "Date et heure de l'ancrage." },
+  },
+};
+
+const treeInfoSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["config", "total_leaves", "padded_size"],
+  properties: {
+    config: {
+      type: "object",
+      required: ["hash_function", "leaf_encoding", "padding_strategy", "sort_leaves"],
+      description: "Parametres de l'arbre de Merkle utilises pour la construction et la verification.",
+      properties: {
+        hash_function: { type: "string", description: "Algorithme de hash.", example: "keccak-256" },
+        leaf_encoding: { type: "string", description: "Encodage des feuilles.", example: "raw-hash" },
+        padding_strategy: { type: "string", description: "Strategie de remplissage.", example: "duplicate-last" },
+        sort_leaves: { type: "boolean", description: "Tri des feuilles avant construction.", example: false },
+      },
+    },
+    total_leaves: { type: "integer", description: "Nombre de feuilles originales (avant padding).", example: 5 },
+    padded_size: { type: "integer", description: "Taille totale apres padding (puissance de 2).", example: 8 },
+  },
+};
+
+const verificationStepSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["step", "current_hash", "sibling_hash", "sibling_position", "computation", "result"],
+  properties: {
+    step: { type: "integer", description: "Numero de l'etape de verification (commence a 0).", example: 0 },
+    current_hash: { type: "string", description: "Hash courant avant cette etape." },
+    sibling_hash: { type: "string", description: "Hash du noeud frere utilise a cette etape." },
+    sibling_position: { type: "string", enum: ["left", "right"], description: "Position du frere." },
+    computation: { type: "string", description: "Expression de calcul : keccak256(left + right).", example: "keccak256(0xabc... + 0xdef...)" },
+    result: { type: "string", description: "Hash resultant de cette etape." },
+  },
+};
+
+const paginationParams: OpenAPIV3.ParameterObject[] = [
+  {
+    name: "limit",
+    in: "query",
+    schema: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+    description: "Nombre maximum de resultats a retourner (entre 1 et 200, defaut: 50).",
+  },
+  {
+    name: "cursor",
+    in: "query",
+    schema: { type: "string" },
+    description: "Curseur de pagination : valeur de anchored_at du dernier element de la page precedente. Retourne par next_cursor.",
+  },
+];
+
+const anchoredResponseSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  properties: {
+    data: {
+      type: "object",
+      required: ["anchored"],
+      properties: {
+        anchored: { type: "boolean", description: "true si un ancrage a ete effectue, false si aucune donnee a ancrer." },
+        anchor: {
+          type: "object",
+          description: "Details de l'ancrage cree (present uniquement si anchored=true).",
+          properties: {
+            id: { type: "string", format: "uuid", description: "ID de l'ancrage cree." },
+            chain: { type: "string", description: "Blockchain utilisee." },
+            merkle_root: { type: "string", description: "Racine Merkle calculee." },
+            tree_size: { type: "integer", description: "Nombre de feuilles." },
+            entries_count: { type: "integer", description: "Nombre d'ecritures ancrees (L2) ou d'ancrages L2 inclus (L1)." },
+            anchored_at: { type: "string", format: "date-time" },
+            status: { type: "string", enum: ["pending", "confirmed", "failed"] },
+          },
+        },
+        proof_file: {
+          type: "object",
+          description: "Informations sur le fichier de preuve genere.",
+          properties: {
+            id: { type: "string", format: "uuid", description: "ID du fichier de preuve en base." },
+            file_path: { type: "string", description: "Chemin du fichier sur le systeme de fichiers." },
+            file_hash: { type: "string", description: "Hash keccak-256 du contenu du fichier, pour verification d'integrite." },
+          },
+        },
+        message: { type: "string", description: "Message informatif (present si anchored=false)." },
+      },
+    },
+  },
+};
+
+// ── Verify request/response schemas ──────────────────────────
+
+const verifyRequestSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["type"],
+  description: "Fichier de preuve JSON a verifier. Trois types supportes : single_entry_proof, l2_anchor_proof, l1_anchor_proof.",
+  properties: {
+    type: {
+      type: "string",
+      enum: ["single_entry_proof", "l2_anchor_proof", "l1_anchor_proof"],
+      description: "Type de preuve. Determine la structure attendue et la methode de verification.",
+    },
+    l2: {
+      type: "object",
+      description: "(single_entry_proof) Section L2 : ancrage et preuve Merkle de l'ecriture vers la racine L2.",
+      properties: {
+        anchor: anchorInfoSchema,
+        merkle_proof: { type: "object", properties: { siblings: { type: "array", items: siblingSchema } } },
+        verification_steps: { type: "array", description: "Etapes de verification L2 (verifiees si presentes).", items: verificationStepSchema },
+      },
+    },
+    l1: {
+      type: "object",
+      nullable: true,
+      description: "(single_entry_proof) Section L1 optionnelle : preuve Merkle de la racine L2 vers la racine L1.",
+      properties: {
+        anchor: anchorInfoSchema,
+        l2_merkle_root: { type: "string", description: "Racine Merkle L2 utilisee comme feuille dans l'arbre L1." },
+        merkle_proof: { type: "object", properties: { siblings: { type: "array", items: siblingSchema } } },
+        verification_steps: { type: "array", description: "Etapes de verification L1 (verifiees si presentes).", items: verificationStepSchema },
+      },
+    },
+    verification: {
+      type: "object",
+      description: "(single_entry_proof) Bloc de verification : les valeurs expected_l2_root et expected_l1_root sont verifiees contre les racines des anchors.",
+      properties: {
+        instructions: { type: "string" },
+        expected_l2_root: { type: "string", description: "Doit correspondre a l2.anchor.merkle_root." },
+        expected_l1_root: { type: "string", nullable: true, description: "Doit correspondre a l1.anchor.merkle_root si L1 present." },
+      },
+    },
+    entry: {
+      type: "object",
+      description: "(single_entry_proof) Donnees de l'ecriture a verifier.",
+      properties: {
+        entry_id: { type: "string", format: "uuid" },
+        payload: { type: "object", description: "Payload original dont le hash sera recalcule." },
+        data_hash: { type: "string", description: "Hash attendu du payload." },
+        leaf_index: { type: "integer" },
+      },
+    },
+    anchor: {
+      ...anchorInfoSchema,
+      description: "(l2_anchor_proof / l1_anchor_proof) Informations de l'ancrage a verifier.",
+    },
+    entries: {
+      type: "array",
+      description: "(l2_anchor_proof) Liste des ecritures avec leurs preuves Merkle.",
+      items: {
+        type: "object",
+        properties: {
+          entry_id: { type: "string", format: "uuid" },
+          payload: { type: "object" },
+          data_hash: { type: "string" },
+          leaf_index: { type: "integer" },
+          merkle_proof: { type: "object", properties: { siblings: { type: "array", items: siblingSchema } } },
+        },
+      },
+    },
+    l2_anchors: {
+      type: "array",
+      description: "(l1_anchor_proof) Liste des ancrages L2 avec leurs preuves Merkle vers la racine L1.",
+      items: {
+        type: "object",
+        properties: {
+          anchor_l2_id: { type: "string", format: "uuid" },
+          merkle_root: { type: "string", description: "Racine Merkle de l'ancrage L2 (utilisee comme feuille L1)." },
+          leaf_index: { type: "integer" },
+          merkle_proof: { type: "object", properties: { siblings: { type: "array", items: siblingSchema } } },
+        },
+      },
+    },
+  },
+};
+
+const verifyResponseSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  properties: {
+    data: {
+      type: "object",
+      required: ["valid"],
+      properties: {
+        valid: { type: "boolean", description: "true si toutes les verifications cryptographiques sont passees." },
+        entries_verified: { type: "integer", description: "Nombre d'ecritures verifiees (single_entry_proof ou l2_anchor_proof)." },
+        l2_anchors_verified: { type: "integer", description: "Nombre d'ancrages L2 verifies (l1_anchor_proof)." },
+        l2_verified: { type: "boolean", description: "true si la chaine de preuve L2 est valide." },
+        l1_verified: { type: "boolean", nullable: true, description: "true si la chaine L1 est valide. null si pas de preuve L1 presente." },
+        error: { type: "string", description: "Message d'erreur detaille en cas d'echec (valid=false)." },
+        failed_entry_index: { type: "integer", description: "Index de l'ecriture ayant echoue (l2_anchor_proof)." },
+        failed_l2_anchor_index: { type: "integer", description: "Index de l'ancrage L2 ayant echoue (l1_anchor_proof)." },
+      },
+    },
+  },
+};
+
+// ── Proof file response schemas ──────────────────────────────
+
+const l2ProofFileSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["version", "type", "generated_at", "anchor", "tree", "merkle_tree", "entries"],
+  description: "Fichier de preuve L2 contenant toutes les ecritures du batch avec leurs preuves Merkle.",
+  properties: {
+    version: { type: "string", description: "Version du format de preuve.", example: "1.0" },
+    type: { type: "string", enum: ["l2_anchor_proof"], description: "Type de fichier de preuve." },
+    generated_at: { type: "string", format: "date-time", description: "Date de generation du fichier." },
+    anchor: anchorInfoSchema,
+    tree: treeInfoSchema,
+    merkle_tree: {
+      type: "object",
+      description: "Visualisation complete de l'arbre de Merkle, couche par couche.",
+      properties: {
+        layers: {
+          type: "array",
+          description: "Couches de l'arbre, du niveau 0 (feuilles) au dernier (racine).",
+          items: {
+            type: "object",
+            properties: {
+              level: { type: "integer", description: "Niveau dans l'arbre (0 = feuilles)." },
+              label: { type: "string", description: "Description du niveau." },
+              nodes: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    index: { type: "integer" },
+                    hash: { type: "string" },
+                    note: { type: "string", description: "Annotation (ID de l'ecriture ou padding)." },
+                    computation: { type: "string", description: "Formule de calcul du hash." },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    entries: {
+      type: "array",
+      description: "Ecritures incluses dans cet ancrage avec leurs preuves Merkle individuelles.",
+      items: {
+        type: "object",
+        required: ["leaf_index", "entry_id", "client_id", "payload", "data_hash", "created_at", "sequence_number", "merkle_proof"],
+        properties: {
+          leaf_index: { type: "integer", description: "Position de l'ecriture dans l'arbre (index de feuille)." },
+          entry_id: { type: "string", format: "uuid", description: "ID de l'ecriture." },
+          client_id: { type: "string", description: "ID du client." },
+          payload: { type: "object", description: "Payload original." },
+          data_hash: { type: "string", description: "Hash keccak-256 du payload." },
+          created_at: { type: "string", format: "date-time" },
+          sequence_number: { type: "integer" },
+          merkle_proof: {
+            type: "object",
+            description: "Preuve Merkle : liste des noeuds freres pour remonter jusqu'a la racine.",
+            properties: { siblings: { type: "array", items: siblingSchema } },
+          },
+        },
+      },
+    },
+  },
+};
+
+const l1ProofFileSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["version", "type", "generated_at", "anchor", "tree", "merkle_tree", "l2_anchors"],
+  description: "Fichier de preuve L1 contenant tous les ancrages L2 du batch avec leurs preuves Merkle vers la racine L1.",
+  properties: {
+    version: { type: "string", example: "1.0" },
+    type: { type: "string", enum: ["l1_anchor_proof"] },
+    generated_at: { type: "string", format: "date-time" },
+    anchor: anchorInfoSchema,
+    tree: treeInfoSchema,
+    merkle_tree: {
+      type: "object",
+      properties: {
+        layers: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              level: { type: "integer" },
+              label: { type: "string" },
+              nodes: { type: "array", items: { type: "object", properties: { index: { type: "integer" }, hash: { type: "string" }, note: { type: "string" }, computation: { type: "string" } } } },
+            },
+          },
+        },
+      },
+    },
+    l2_anchors: {
+      type: "array",
+      description: "Ancrages L2 inclus dans cet ancrage L1 avec leurs preuves Merkle.",
+      items: {
+        type: "object",
+        required: ["leaf_index", "anchor_l2_id", "chain", "merkle_root", "tree_size", "anchored_at", "merkle_proof"],
+        properties: {
+          leaf_index: { type: "integer", description: "Position de l'ancrage L2 dans l'arbre L1." },
+          anchor_l2_id: { type: "string", format: "uuid", description: "ID de l'ancrage L2." },
+          chain: { type: "string", description: "Blockchain L2 utilisee." },
+          tx_hash: { type: "string", nullable: true },
+          merkle_root: { type: "string", description: "Racine Merkle L2, utilisee comme feuille dans l'arbre L1." },
+          tree_size: { type: "integer", description: "Nombre d'ecritures dans l'ancrage L2." },
+          anchored_at: { type: "string", format: "date-time" },
+          merkle_proof: {
+            type: "object",
+            description: "Preuve Merkle de cet ancrage L2 vers la racine L1.",
+            properties: { siblings: { type: "array", items: siblingSchema } },
+          },
+        },
+      },
+    },
+  },
+};
+
+// ── Single entry proof response ──────────────────────────────
+
+const singleEntryProofSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["version", "type", "generated_at", "l2", "entry", "verification"],
+  description: "Preuve individuelle complete : chaine L2 (obligatoire) + chaine L1 (si ancree).",
+  properties: {
+    version: { type: "string", example: "1.0" },
+    type: { type: "string", enum: ["single_entry_proof"] },
+    generated_at: { type: "string", format: "date-time" },
+    l2: {
+      type: "object",
+      required: ["anchor", "tree", "merkle_proof", "verification_steps"],
+      description: "Preuve L2 : prouve que l'ecriture est incluse dans un ancrage L2.",
+      properties: {
+        anchor: anchorInfoSchema,
+        tree: treeInfoSchema,
+        merkle_proof: { type: "object", properties: { siblings: { type: "array", items: siblingSchema } } },
+        verification_steps: { type: "array", description: "Etapes de verification L2, du data_hash a la merkle_root.", items: verificationStepSchema },
+      },
+    },
+    l1: {
+      type: "object",
+      nullable: true,
+      description: "Preuve L1 (present uniquement si status=anchored_l1) : prouve que la racine L2 est incluse dans un ancrage L1 Ethereum.",
+      properties: {
+        anchor: anchorInfoSchema,
+        tree: treeInfoSchema,
+        l2_merkle_root: { type: "string", description: "Racine Merkle L2, utilisee comme feuille dans l'arbre L1. Doit correspondre a l2.anchor.merkle_root." },
+        leaf_index: { type: "integer", description: "Position de la racine L2 dans l'arbre L1." },
+        merkle_proof: { type: "object", properties: { siblings: { type: "array", items: siblingSchema } } },
+        verification_steps: { type: "array", description: "Etapes de verification L1, de la merkle_root L2 a la merkle_root L1.", items: verificationStepSchema },
+      },
+    },
+    entry: {
+      type: "object",
+      required: ["leaf_index", "entry_id", "client_id", "tags", "payload", "data_hash", "created_at", "sequence_number"],
+      description: "Donnees de l'ecriture concernee.",
+      properties: {
+        leaf_index: { type: "integer", description: "Position dans l'arbre L2." },
+        entry_id: { type: "string", format: "uuid" },
+        client_id: { type: "string" },
+        tags: { type: "array", items: { type: "string" }, description: "Tags associes a l'ecriture." },
+        payload: { type: "object", description: "Payload original. Recalculer keccak256(deterministicStringify(payload)) doit donner data_hash." },
+        data_hash: { type: "string" },
+        created_at: { type: "string", format: "date-time" },
+        sequence_number: { type: "integer" },
+      },
+    },
+    verification: {
+      type: "object",
+      required: ["instructions", "expected_l2_root"],
+      description: "Instructions et valeurs attendues pour la verification manuelle.",
+      properties: {
+        instructions: { type: "string", description: "Guide etape par etape pour verifier la preuve." },
+        expected_l2_root: { type: "string", description: "Racine L2 attendue apres remontee de l'arbre." },
+        expected_l1_root: { type: "string", nullable: true, description: "Racine L1 attendue (null si pas ancree L1)." },
+      },
+    },
+  },
+};
+
+// ── OpenAPI Document ─────────────────────────────────────────
+
+export const openApiDocument: OpenAPIV3.Document = {
+  openapi: "3.0.3",
+  info: {
+    title: "Data Integrity Platform API",
+    version: "3.0.0",
+    description:
+      "API append-only pour l'enregistrement d'ecritures avec double ancrage Merkle tree.\n\n" +
+      "**Cycle de vie d'une ecriture :**\n" +
+      "1. Creation (POST /entries) -> statut `pending`\n" +
+      "2. Ancrage L2 horaire -> statut `anchored_l2`\n" +
+      "3. Ancrage L1 journalier (Ethereum) -> statut `anchored_l1`\n\n" +
+      "**Verification :** Les preuves Merkle permettent de verifier cryptographiquement " +
+      "qu'une ecriture fait partie d'un ancrage sans acceder a la base de donnees.",
+  },
+  servers: [{ url: "http://localhost:3000", description: "Developpement local" }],
+  paths: {
+    "/health": {
+      get: {
+        tags: ["System"],
+        summary: "Verification de l'etat du service",
+        description: "Retourne l'etat du service API et de la connexion a la base de donnees.",
+        responses: {
+          "200": {
+            description: "Service operationnel.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      properties: {
+                        status: { type: "string", description: "Etat global du service.", example: "ok" },
+                        database: { type: "string", description: "Etat de la connexion BDD.", example: "connected" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "503": { description: "Base de donnees inaccessible.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    // ── Entries ──────────────────────────────────────────────
+    "/api/v1/entries": {
+      post: {
+        tags: ["Entries"],
+        summary: "Creer une ecriture",
+        description:
+          "Cree une nouvelle ecriture append-only. Le hash keccak-256 du payload est calcule automatiquement " +
+          "via un stringify deterministe (cles triees). L'ecriture est immutable apres creation : " +
+          "seul le statut et les references d'ancrage peuvent etre mis a jour.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["client_id", "payload"],
+                properties: {
+                  client_id: {
+                    type: "string",
+                    minLength: 1,
+                    description: "Identifiant du client. Chaine non vide, utilisee pour filtrer les ecritures par source.",
+                    example: "client-abc",
+                  },
+                  payload: {
+                    type: "object",
+                    description: "Objet JSON contenant les donnees a certifier. Le contenu est libre mais doit etre un objet non-null.",
+                    example: { document: "facture-001", amount: 1500 },
+                  },
+                  tags: {
+                    type: "array",
+                    items: { type: "string", minLength: 1, maxLength: 50 },
+                    maxItems: 20,
+                    default: [],
+                    description: "Tags libres pour classifier l'ecriture (ex: administratif, financier). Normalises en minuscule, dedupliques. Max 20 tags de 50 caracteres.",
+                    example: ["financier", "urgent"],
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Ecriture creee avec succes.",
+            content: { "application/json": { schema: { type: "object", properties: { data: entrySchema } } } },
+          },
+          "400": {
+            description: "Erreur de validation : client_id manquant, payload invalide.",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+      get: {
+        tags: ["Entries"],
+        summary: "Lister les ecritures",
+        description: "Retourne les ecritures avec pagination par curseur (sequence_number). Filtrable par client_id et/ou statut.",
+        parameters: [
+          {
+            name: "client_id",
+            in: "query",
+            schema: { type: "string" },
+            description: "Filtrer par identifiant client (correspondance exacte).",
+          },
+          {
+            name: "status",
+            in: "query",
+            schema: { type: "string", enum: ["pending", "anchored_l2", "anchored_l1"] },
+            description: "Filtrer par statut d'ancrage.",
+          },
+          {
+            name: "tags",
+            in: "query",
+            schema: { type: "string" },
+            description: "Filtrer par tags (separes par des virgules). Ex: `financier,administratif`. Combine avec tags_mode.",
+            example: "financier,administratif",
+          },
+          {
+            name: "tags_mode",
+            in: "query",
+            schema: { type: "string", enum: ["and", "or"], default: "and" },
+            description: "Mode de filtrage des tags : `and` = l'ecriture doit avoir TOUS les tags (defaut), `or` = l'ecriture doit avoir AU MOINS UN des tags.",
+          },
+          {
+            name: "limit",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+            description: "Nombre maximum de resultats (defaut: 50, max: 200).",
+          },
+          {
+            name: "cursor",
+            in: "query",
+            schema: { type: "integer" },
+            description: "Curseur de pagination : sequence_number du dernier element de la page precedente. Retourne par next_cursor.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Liste paginee des ecritures.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      required: ["entries", "next_cursor", "has_more"],
+                      properties: {
+                        entries: { type: "array", items: entrySchema, description: "Ecritures de la page courante." },
+                        next_cursor: { type: "integer", nullable: true, description: "Curseur pour la page suivante. null si derniere page." },
+                        has_more: { type: "boolean", description: "true s'il existe d'autres ecritures apres cette page." },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/v1/entries/{id}": {
+      get: {
+        tags: ["Entries"],
+        summary: "Recuperer une ecriture par ID",
+        description: "Retourne les details complets d'une ecriture, incluant son statut d'ancrage et les references aux ancrages L2.",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ecriture." },
+        ],
+        responses: {
+          "200": { description: "Ecriture trouvee.", content: { "application/json": { schema: { type: "object", properties: { data: entrySchema } } } } },
+          "400": { description: "Format d'ID invalide (doit etre un UUID).", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Ecriture non trouvee.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/v1/entries/{id}/proof": {
+      get: {
+        tags: ["Proofs"],
+        summary: "Preuve individuelle d'une ecriture",
+        description:
+          "Genere et retourne la preuve Merkle complete pour une ecriture.\n\n" +
+          "- Si `anchored_l2` : contient la chaine de preuve L2 uniquement.\n" +
+          "- Si `anchored_l1` : contient la chaine L2 + L1 (preuve de bout en bout).\n" +
+          "- Si `pending` : retourne 409 (pas encore ancree).\n\n" +
+          "Ajouter `?download=true` pour telecharger le fichier JSON.",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ecriture." },
+          { name: "download", in: "query", schema: { type: "boolean", default: false }, description: "Si true, retourne le fichier en telechargement (Content-Disposition: attachment)." },
+        ],
+        responses: {
+          "200": {
+            description: "Preuve individuelle (L2 + L1 si disponible).",
+            content: { "application/json": { schema: { type: "object", properties: { data: singleEntryProofSchema } } } },
+          },
+          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Ecriture ou preuve non trouvee.", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "Ecriture pas encore ancree (statut pending).", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    // ── Proofs by client ────────────────────────────────────────
+    "/api/v1/entries/proofs/by-client/{client_id}": {
+      get: {
+        tags: ["Proofs"],
+        summary: "Preuves de toutes les ecritures d'un client",
+        description:
+          "Genere et retourne les preuves Merkle completes pour toutes les ecritures ancrees d'un client.\n\n" +
+          "Chaque ecriture ancree (L2 ou L1) recoit une preuve individuelle (SingleEntryProof) " +
+          "incluant la chaine L2 et la chaine L1 si disponible.\n\n" +
+          "Ajouter `?download=true` pour telecharger le fichier JSON.",
+        parameters: [
+          { name: "client_id", in: "path", required: true, schema: { type: "string" }, description: "Identifiant du client." },
+          { name: "download", in: "query", schema: { type: "boolean", default: false }, description: "Si true, retourne le fichier en telechargement (Content-Disposition: attachment)." },
+          {
+            name: "tags",
+            in: "query",
+            schema: { type: "string" },
+            description: "Filtrer les ecritures par tags (separes par des virgules). Ex: `financier` pour ne generer les preuves que des ecritures tagguees 'financier'.",
+            example: "financier",
+          },
+          {
+            name: "tags_mode",
+            in: "query",
+            schema: { type: "string", enum: ["and", "or"], default: "and" },
+            description: "Mode de filtrage des tags : `and` = tous les tags requis (defaut), `or` = au moins un tag.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Preuves de toutes les ecritures ancrees du client.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      required: ["client_id", "total", "proofs"],
+                      properties: {
+                        client_id: { type: "string", description: "Identifiant du client." },
+                        total: { type: "integer", description: "Nombre total de preuves retournees." },
+                        proofs: { type: "array", items: singleEntryProofSchema, description: "Preuves individuelles pour chaque ecriture ancree." },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "client_id manquant ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Aucune ecriture ancree trouvee pour ce client.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    // ── Anchors L2 ─────────────────────────────────────────────
+    "/api/v1/anchors/l2/trigger": {
+      post: {
+        tags: ["Anchors L2"],
+        summary: "Declencher un ancrage L2",
+        description:
+          "Declenche manuellement un ancrage L2. Prend toutes les ecritures en statut `pending`, " +
+          "construit un arbre de Merkle a partir de leurs data_hash, et cree un ancrage L2.\n\n" +
+          "Les ecritures passent de `pending` a `anchored_l2`. Un fichier de preuve est genere.",
+        responses: {
+          "201": { description: "Ancrage L2 effectue avec succes.", content: { "application/json": { schema: anchoredResponseSchema } } },
+          "200": { description: "Aucune ecriture pending a ancrer.", content: { "application/json": { schema: anchoredResponseSchema } } },
+          "409": { description: "Un ancrage L2 est deja en cours.", content: { "application/json": { schema: errorResponse } } },
+          "503": { description: "Service d'ancrage indisponible.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/v1/anchors/l2": {
+      get: {
+        tags: ["Anchors L2"],
+        summary: "Lister les ancrages L2",
+        description: "Retourne la liste des ancrages L2 avec pagination par curseur (anchored_at). Chaque ancrage inclut le nombre d'ecritures.",
+        parameters: paginationParams,
+        responses: {
+          "200": {
+            description: "Liste paginee des ancrages L2.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      required: ["anchors", "next_cursor", "has_more"],
+                      properties: {
+                        anchors: { type: "array", items: anchorL2Schema, description: "Ancrages L2 de la page courante." },
+                        next_cursor: { type: "string", nullable: true, description: "Curseur pour la page suivante (anchored_at)." },
+                        has_more: { type: "boolean", description: "true s'il existe d'autres ancrages." },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/v1/anchors/l2/{id}": {
+      get: {
+        tags: ["Anchors L2"],
+        summary: "Detail d'un ancrage L2",
+        description: "Retourne les details d'un ancrage L2, incluant la configuration de l'arbre et le nombre d'ecritures.",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L2." }],
+        responses: {
+          "200": { description: "Ancrage L2 trouve.", content: { "application/json": { schema: { type: "object", properties: { data: anchorL2Schema } } } } },
+          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Ancrage L2 non trouve.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/v1/anchors/l2/{id}/proof": {
+      get: {
+        tags: ["Proofs"],
+        summary: "Telecharger le fichier de preuve L2",
+        description:
+          "Telecharge le fichier de preuve JSON d'un ancrage L2. " +
+          "Contient toutes les ecritures du batch horaire avec leurs preuves Merkle individuelles, " +
+          "ainsi que la visualisation complete de l'arbre.\n\n" +
+          "L'integrite du fichier est verifiee via son hash keccak-256 avant envoi.",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L2." }],
+        responses: {
+          "200": { description: "Fichier de preuve L2 JSON.", content: { "application/json": { schema: l2ProofFileSchema } } },
+          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Preuve non trouvee ou fichier manquant.", content: { "application/json": { schema: errorResponse } } },
+          "500": { description: "Verification d'integrite du fichier echouee.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    // ── Anchors L1 ─────────────────────────────────────────────
+    "/api/v1/anchors/l1/trigger": {
+      post: {
+        tags: ["Anchors L1"],
+        summary: "Declencher un ancrage L1 (Ethereum)",
+        description:
+          "Declenche manuellement un ancrage L1. Prend tous les ancrages L2 non encore ancres en L1, " +
+          "construit un arbre de Merkle a partir de leurs merkle_root, et cree un ancrage L1.\n\n" +
+          "Les ecritures passent de `anchored_l2` a `anchored_l1`. Un fichier de preuve est genere.",
+        responses: {
+          "201": { description: "Ancrage L1 effectue avec succes.", content: { "application/json": { schema: anchoredResponseSchema } } },
+          "200": { description: "Aucun ancrage L2 a ancrer en L1.", content: { "application/json": { schema: anchoredResponseSchema } } },
+          "409": { description: "Un ancrage L1 est deja en cours.", content: { "application/json": { schema: errorResponse } } },
+          "503": { description: "Service d'ancrage indisponible.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/v1/anchors/l1": {
+      get: {
+        tags: ["Anchors L1"],
+        summary: "Lister les ancrages L1",
+        description: "Retourne la liste des ancrages L1 avec pagination par curseur (anchored_at). Chaque ancrage inclut le nombre d'ancrages L2.",
+        parameters: paginationParams,
+        responses: {
+          "200": {
+            description: "Liste paginee des ancrages L1.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      required: ["anchors", "next_cursor", "has_more"],
+                      properties: {
+                        anchors: { type: "array", items: anchorL1Schema, description: "Ancrages L1 de la page courante." },
+                        next_cursor: { type: "string", nullable: true, description: "Curseur pour la page suivante (anchored_at)." },
+                        has_more: { type: "boolean", description: "true s'il existe d'autres ancrages." },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/v1/anchors/l1/{id}": {
+      get: {
+        tags: ["Anchors L1"],
+        summary: "Detail d'un ancrage L1",
+        description: "Retourne les details d'un ancrage L1, incluant la configuration de l'arbre et le nombre d'ancrages L2 inclus.",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L1." }],
+        responses: {
+          "200": { description: "Ancrage L1 trouve.", content: { "application/json": { schema: { type: "object", properties: { data: anchorL1Schema } } } } },
+          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Ancrage L1 non trouve.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/v1/anchors/l1/{id}/proof": {
+      get: {
+        tags: ["Proofs"],
+        summary: "Telecharger le fichier de preuve L1",
+        description:
+          "Telecharge le fichier de preuve JSON d'un ancrage L1. " +
+          "Contient tous les ancrages L2 du batch journalier avec leurs preuves Merkle vers la racine L1.\n\n" +
+          "L'integrite du fichier est verifiee via son hash keccak-256 avant envoi.",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L1." }],
+        responses: {
+          "200": { description: "Fichier de preuve L1 JSON.", content: { "application/json": { schema: l1ProofFileSchema } } },
+          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Preuve non trouvee ou fichier manquant.", content: { "application/json": { schema: errorResponse } } },
+          "500": { description: "Verification d'integrite du fichier echouee.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    // ── Verify ──────────────────────────────────────────────
+    "/api/v1/verify": {
+      post: {
+        tags: ["Verification"],
+        summary: "Verifier un fichier de preuve",
+        description:
+          "Verifie cryptographiquement un fichier de preuve. Trois types supportes :\n\n" +
+          "- **single_entry_proof** : Verifie le hash du payload, la chaine L2 et optionnellement la chaine L1.\n" +
+          "- **l2_anchor_proof** : Verifie toutes les ecritures d'un batch L2 contre la merkle_root.\n" +
+          "- **l1_anchor_proof** : Verifie tous les ancrages L2 d'un batch L1 contre la merkle_root L1.\n\n" +
+          "**Verifications effectuees :**\n" +
+          "1. Recalcul du data_hash depuis le payload (keccak-256)\n" +
+          "2. Reconstruction de la racine Merkle depuis les siblings\n" +
+          "3. Coherence des verification_steps : chaque etape est recalculee et comparee\n" +
+          "4. Coherence entre verification_steps et merkle_proof (siblings, positions)\n" +
+          "5. Coherence de verification.expected_l2_root / expected_l1_root avec les racines des anchors\n" +
+          "6. Verification on-chain si le service d'ancrage est disponible\n\n" +
+          "La verification est stateless : elle utilise uniquement les donnees du fichier de preuve, sans acces a la base de donnees.",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: verifyRequestSchema } },
+        },
+        responses: {
+          "200": {
+            description: "Resultat de la verification cryptographique.",
+            content: { "application/json": { schema: verifyResponseSchema } },
+          },
+          "400": {
+            description: "Format de preuve invalide : type manquant, structure incorrecte, ou hash mal formate.",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
+  },
+};

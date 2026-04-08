@@ -1,0 +1,18 @@
+{
+  "name": "data-integrity-contracts",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "compile": "tsx scripts/compile.ts",
+    "deploy": "tsx scripts/deploy.ts"
+  },
+  "dependencies": {
+    "ethers": "^6.13.0",
+    "solc": "^0.8.28"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "@types/node": "^20.14.0",
+    "typescript": "^5.6.0"
+  }
+}

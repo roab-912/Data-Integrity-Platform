@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc:*)",
+      "Bash(npm install:*)",
+      "Bash(npm ls:*)",
+      "Bash(mv \"index 2.ts\" \"index.ts\")",
+      "Bash(mv \"openapi 2.ts\" \"openapi.ts\")",
+      "Bash(mv \"routes/entries 2.ts\" \"routes/entries.ts\")",
+      "Bash(docker compose:*)",
+      "Bash(node -e ':*)",
+      "Bash(npm run:*)",
+      "Bash(ls:*)",
+      "Bash(mv:*)"
+    ]
+  }
+}
