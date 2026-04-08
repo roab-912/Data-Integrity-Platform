@@ -114,6 +114,17 @@ export interface AnchorL1ProofL2Entry {
   merkle_proof: { siblings: MerkleSibling[] };
 }
 
+// ── RFC 3161 Timestamp ────────────────────────────────────────
+
+export interface RFC3161TimestampBlock {
+  tsa_url: string;
+  hash_algorithm: string;
+  hashed_message: string;
+  tsa_timestamp: string;
+  token_base64: string;
+  verification: { instructions: string };
+}
+
 // ── Single Entry Proof ─────────────────────────────────────────
 
 export interface HashAlgorithm {
@@ -129,12 +140,14 @@ export interface SingleEntryProof {
   hash_algorithm: HashAlgorithm;
   l2: {
     anchor: AnchorInfo;
+    rfc3161_timestamp?: RFC3161TimestampBlock | null;
     tree: TreeInfo;
     merkle_proof: { siblings: MerkleSibling[] };
     verification_steps: VerificationStep[];
   };
   l1: {
     anchor: AnchorInfo;
+    rfc3161_timestamp?: RFC3161TimestampBlock | null;
     tree: TreeInfo;
     l2_merkle_root: string;
     leaf_index: number;
@@ -145,6 +158,7 @@ export interface SingleEntryProof {
     leaf_index: number;
     entry_id: string;
     client_id: string;
+    tags?: string[];
     payload: unknown;
     data_hash: string;
     created_at: string;

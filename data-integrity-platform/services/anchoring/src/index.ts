@@ -3,6 +3,7 @@ import cron from "node-cron";
 import { config } from "./config";
 import { pool } from "./db/client";
 import { performAnchorL2, performAnchorL1 } from "./services/anchor.service";
+import { getTimestampForAnchor } from "./services/timestamp.service";
 import { initClients, verifyRootOnChain } from "./blockchain/client";
 import {
   startProcessor,
@@ -88,6 +89,30 @@ app.get("/blockchain/status", async (_req, res) => {
   } catch (err) {
     console.error("Blockchain status failed:", err);
     res.status(500).json({ error: "Failed to fetch status" });
+  }
+});
+
+// Get RFC 3161 timestamp for an anchor
+app.get("/timestamp/:layer/:anchor_id", async (req, res) => {
+  try {
+    const layer = req.params.layer as "l2" | "l1";
+    if (layer !== "l2" && layer !== "l1") {
+      res.status(400).json({ error: "Invalid layer, must be 'l2' or 'l1'" });
+      return;
+    }
+
+    const anchorId = req.params.anchor_id as string;
+    const token = await getTimestampForAnchor(layer, anchorId);
+
+    if (!token) {
+      res.status(404).json({ error: "No RFC 3161 timestamp found for this anchor" });
+      return;
+    }
+
+    res.json({ data: token });
+  } catch (err) {
+    console.error("Get timestamp failed:", err);
+    res.status(500).json({ error: "Failed to fetch timestamp" });
   }
 });
 

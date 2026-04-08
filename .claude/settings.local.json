@@ -17,7 +17,9 @@
       "Bash(git add:*)",
       "Bash(git commit -m ':*)",
       "Bash(git branch:*)",
-      "Bash(git checkout:*)"
+      "Bash(git checkout:*)",
+      "Bash(cp data-integrity-platform/shared/types.ts data-integrity-platform/services/anchoring/src/shared/types.ts)",
+      "Bash(cp data-integrity-platform/shared/types.ts data-integrity-platform/services/api/src/shared/types.ts)"
     ]
   }
 }

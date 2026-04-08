@@ -53,6 +53,10 @@ services:
       L1_PRIVATE_KEY: ${L1_PRIVATE_KEY:-}
       BLOCKCHAIN_PROCESSOR_INTERVAL: ${BLOCKCHAIN_PROCESSOR_INTERVAL:-30000}
       BLOCKCHAIN_TX_TIMEOUT: ${BLOCKCHAIN_TX_TIMEOUT:-600000}
+      TSA_ENABLED: ${TSA_ENABLED:-true}
+      TSA_URL: ${TSA_URL:-https://freetsa.org/tsr}
+      TSA_TIMEOUT_MS: ${TSA_TIMEOUT_MS:-15000}
+      TSA_RETRY_COUNT: ${TSA_RETRY_COUNT:-3}
     volumes:
       - proof-data:/data/proofs
     networks:

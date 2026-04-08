@@ -1,4 +1,11 @@
 {
+  "timestamp": {
+    "enabled": true,
+    "tsa_url": "https://freetsa.org/tsr",
+    "hash_algorithm": "sha-256",
+    "timeout_ms": 15000,
+    "retry_count": 3
+  },
   "l2": {
     "cron": {
       "enabled": true,

@@ -5,7 +5,44 @@ import { createEntry, getEntryById, listEntries } from "../services/entry.servic
 import { getEntryL2ProofData, getEntryL1ProofData } from "../services/anchor.service";
 import { AppError } from "../middleware/error";
 import { isValidUUID } from "../utils/validation";
+import { config } from "../config";
 import type { VerificationStep, SingleEntryProof, HashAlgorithm } from "../shared/types";
+
+interface TimestampBlock {
+  tsa_url: string;
+  hash_algorithm: string;
+  hashed_message: string;
+  tsa_timestamp: string;
+  token_base64: string;
+  verification: { instructions: string };
+}
+
+async function fetchTimestamp(layer: "l2" | "l1", anchorId: string): Promise<TimestampBlock | null> {
+  try {
+    const resp = await fetch(`${config.anchoringUrl}/timestamp/${layer}/${anchorId}`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!resp.ok) return null;
+    const body = await resp.json() as { data: { tsa_url: string; hash_algorithm: string; hashed_message: string; tsa_timestamp: string; token_base64: string } };
+    const t = body.data;
+    return {
+      tsa_url: t.tsa_url,
+      hash_algorithm: t.hash_algorithm,
+      hashed_message: t.hashed_message,
+      tsa_timestamp: t.tsa_timestamp,
+      token_base64: t.token_base64,
+      verification: {
+        instructions:
+          "1. Décoder le token base64 (format DER TimeStampResp). " +
+          "2. Vérifier la signature CMS avec le certificat de la TSA. " +
+          "3. Vérifier que hashed_message == SHA-256(merkle_root_bytes). " +
+          "4. Vérifier que la date du token correspond à tsa_timestamp.",
+      },
+    };
+  } catch {
+    return null;
+  }
+}
 
 const HASH_ALGORITHM: HashAlgorithm = {
   data_hash: "keccak256(UTF8(deterministicStringify(payload)))",
@@ -140,19 +177,23 @@ router.get(
 
         const l2VerificationSteps = buildVerificationSteps(dataHash, siblings);
 
+        const l2AnchorId = l2Data.anchor.id as string;
+        const l2Timestamp = await fetchTimestamp("l2", l2AnchorId);
+
         const proof: SingleEntryProof = {
-          version: "1.0",
+          version: l2Timestamp ? "1.1" : "1.0",
           type: "single_entry_proof",
           generated_at: new Date().toISOString(),
           hash_algorithm: HASH_ALGORITHM,
           l2: {
             anchor: {
-              id: l2Data.anchor.id as string,
+              id: l2AnchorId,
               chain: l2Data.anchor.chain as string,
               tx_hash: l2Data.anchor.tx_hash as string | null,
               merkle_root: l2Data.anchor.merkle_root as string,
               anchored_at: l2Data.anchor.anchored_at as string,
             },
+            rfc3161_timestamp: l2Timestamp,
             tree: {
               config: {
                 hash_function: "keccak-256",
@@ -203,14 +244,18 @@ router.get(
               l1Siblings,
             );
 
+            const l1AnchorId = l1Data.anchor_l1.id as string;
+            const l1Timestamp = await fetchTimestamp("l1", l1AnchorId);
+
             proof.l1 = {
               anchor: {
-                id: l1Data.anchor_l1.id as string,
+                id: l1AnchorId,
                 chain: l1Data.anchor_l1.chain as string,
                 tx_hash: l1Data.anchor_l1.tx_hash as string | null,
                 merkle_root: l1Data.anchor_l1.merkle_root as string,
                 anchored_at: l1Data.anchor_l1.anchored_at as string,
               },
+              rfc3161_timestamp: l1Timestamp,
               tree: {
                 config: {
                   hash_function: "keccak-256",

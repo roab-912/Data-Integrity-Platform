@@ -2,6 +2,7 @@ import { pool } from "../db/client";
 import { config } from "../config";
 import { MerkleTree } from "../merkle/tree";
 import { generateL2ProofFile, generateL1ProofFile } from "./proof.service";
+import { timestampAnchor, type TimestampToken } from "./timestamp.service";
 
 export interface AnchorL2Result {
   anchored: boolean;
@@ -19,6 +20,7 @@ export interface AnchorL2Result {
     file_path: string;
     file_hash: string;
   };
+  rfc3161_timestamp?: TimestampToken | null;
   message?: string;
 }
 
@@ -39,6 +41,7 @@ export interface AnchorL1Result {
     file_path: string;
     file_hash: string;
   };
+  rfc3161_timestamp?: TimestampToken | null;
   message?: string;
 }
 
@@ -136,6 +139,17 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
 
     await client.query("COMMIT");
 
+    // RFC 3161 timestamp (after commit — non-blocking enrichment)
+    let tsToken: TimestampToken | null = null;
+    try {
+      tsToken = await timestampAnchor("l2", anchorId, anchor.merkle_root);
+      if (tsToken) {
+        console.log(`L2 RFC 3161 timestamp obtained from ${tsToken.tsa_url} at ${tsToken.tsa_timestamp}`);
+      }
+    } catch (err) {
+      console.error("L2 RFC 3161 timestamping failed (non-blocking):", (err as Error).message);
+    }
+
     return {
       anchored: true,
       anchor: {
@@ -152,6 +166,7 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
         file_path: proofResult.filePath,
         file_hash: proofResult.fileHash,
       },
+      rfc3161_timestamp: tsToken,
     };
   } catch (err) {
     await client.query("ROLLBACK");
@@ -261,6 +276,17 @@ export async function performAnchorL1(): Promise<AnchorL1Result> {
 
     await client.query("COMMIT");
 
+    // RFC 3161 timestamp (after commit — non-blocking enrichment)
+    let tsToken: TimestampToken | null = null;
+    try {
+      tsToken = await timestampAnchor("l1", anchorL1Id, anchor.merkle_root);
+      if (tsToken) {
+        console.log(`L1 RFC 3161 timestamp obtained from ${tsToken.tsa_url} at ${tsToken.tsa_timestamp}`);
+      }
+    } catch (err) {
+      console.error("L1 RFC 3161 timestamping failed (non-blocking):", (err as Error).message);
+    }
+
     return {
       anchored: true,
       anchor: {
@@ -278,6 +304,7 @@ export async function performAnchorL1(): Promise<AnchorL1Result> {
         file_path: proofResult.filePath,
         file_hash: proofResult.fileHash,
       },
+      rfc3161_timestamp: tsToken,
     };
   } catch (err) {
     await client.query("ROLLBACK");

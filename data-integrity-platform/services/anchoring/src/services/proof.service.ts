@@ -4,6 +4,7 @@ import { keccak256, toUtf8Bytes } from "ethers";
 import { config } from "../config";
 import type { MerkleTreeLayer, MerkleTreeNode } from "../shared/types";
 import type { PoolClient } from "pg";
+import { getTimestampForAnchor, type TimestampToken } from "./timestamp.service";
 
 interface AnchorL2Row {
   id: string;
@@ -105,6 +106,23 @@ function buildTreeVisualization(
   });
 }
 
+function buildTimestampBlock(token: TimestampToken) {
+  return {
+    tsa_url: token.tsa_url,
+    hash_algorithm: token.hash_algorithm,
+    hashed_message: token.hashed_message,
+    tsa_timestamp: token.tsa_timestamp,
+    token_base64: token.token_base64,
+    verification: {
+      instructions:
+        "1. Décoder le token base64 (format DER TimeStampResp). " +
+        "2. Vérifier la signature CMS avec le certificat de la TSA. " +
+        "3. Vérifier que hashed_message == SHA-256(merkle_root_bytes). " +
+        "4. Vérifier que la date du token correspond à tsa_timestamp.",
+    },
+  };
+}
+
 function writeProofAndHash(
   fileName: string,
   proofFile: unknown,
@@ -170,8 +188,11 @@ export async function generateL2ProofFile(
     "data_hash",
   );
 
-  const proofFile = {
-    version: "1.0",
+  // Fetch RFC 3161 timestamp if available
+  const tsToken = await getTimestampForAnchor("l2", anchorId);
+
+  const proofFile: Record<string, unknown> = {
+    version: tsToken ? "1.1" : "1.0",
     type: "l2_anchor_proof",
     generated_at: new Date().toISOString(),
     hash_algorithm: HASH_ALGORITHM,
@@ -182,6 +203,7 @@ export async function generateL2ProofFile(
       merkle_root: anchor.merkle_root,
       anchored_at: anchor.anchored_at.toISOString(),
     },
+    rfc3161_timestamp: tsToken ? buildTimestampBlock(tsToken) : null,
     tree: {
       config: {
         hash_function: "keccak-256",
@@ -286,8 +308,11 @@ export async function generateL1ProofFile(
     "l2_merkle_root",
   );
 
-  const proofFile = {
-    version: "1.0",
+  // Fetch RFC 3161 timestamp if available
+  const tsToken = await getTimestampForAnchor("l1", anchorL1Id);
+
+  const proofFile: Record<string, unknown> = {
+    version: tsToken ? "1.1" : "1.0",
     type: "l1_anchor_proof",
     generated_at: new Date().toISOString(),
     hash_algorithm: HASH_ALGORITHM,
@@ -298,6 +323,7 @@ export async function generateL1ProofFile(
       merkle_root: anchor.merkle_root,
       anchored_at: anchor.anchored_at.toISOString(),
     },
+    rfc3161_timestamp: tsToken ? buildTimestampBlock(tsToken) : null,
     tree: {
       config: {
         hash_function: "keccak-256",
