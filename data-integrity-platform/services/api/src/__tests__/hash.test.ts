@@ -47,20 +47,26 @@ describe("deterministicStringify", () => {
 
 describe("computeHash", () => {
   it("should return a 0x-prefixed 66-char hex string", () => {
-    const hash = computeHash({ test: "data" });
+    const hash = computeHash("entry-1", { test: "data" });
     assert.match(hash, /^0x[0-9a-f]{64}$/);
     assert.equal(hash.length, 66);
   });
 
   it("should produce the same hash regardless of key order", () => {
-    const hash1 = computeHash({ a: 1, b: 2, c: 3 });
-    const hash2 = computeHash({ c: 3, a: 1, b: 2 });
+    const hash1 = computeHash("entry-1", { a: 1, b: 2, c: 3 });
+    const hash2 = computeHash("entry-1", { c: 3, a: 1, b: 2 });
     assert.equal(hash1, hash2);
   });
 
   it("should produce different hashes for different payloads", () => {
-    const hash1 = computeHash({ a: 1 });
-    const hash2 = computeHash({ a: 2 });
+    const hash1 = computeHash("entry-1", { a: 1 });
+    const hash2 = computeHash("entry-1", { a: 2 });
+    assert.notEqual(hash1, hash2);
+  });
+
+  it("should produce different hashes for same payload with different entry IDs", () => {
+    const hash1 = computeHash("entry-1", { a: 1 });
+    const hash2 = computeHash("entry-2", { a: 1 });
     assert.notEqual(hash1, hash2);
   });
 });

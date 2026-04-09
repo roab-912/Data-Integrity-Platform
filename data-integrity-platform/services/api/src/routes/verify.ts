@@ -160,9 +160,9 @@ function rebuildRootFromProof(
   return current;
 }
 
-function recalculateDataHash(payload: unknown): string {
+function recalculateDataHash(entryId: string, payload: unknown): string {
   const canonical = deterministicStringify(payload);
-  return keccak256(toUtf8Bytes(canonical));
+  return keccak256(toUtf8Bytes(entryId + canonical));
 }
 
 interface EntryError {
@@ -429,7 +429,7 @@ function verifySingleEntryProof(
   const entryLabel = `${singleProof.entry.entry_id} (proof index ${proofIndex})`;
 
   // Step 1: Recalculate data_hash from payload
-  const recalculated = recalculateDataHash(singleProof.entry.payload);
+  const recalculated = recalculateDataHash(singleProof.entry.entry_id, singleProof.entry.payload);
   if (recalculated !== singleProof.entry.data_hash) {
     result.valid = false;
     result.integrity_errors.push({
@@ -641,7 +641,7 @@ router.post(
           const entry = proof.entries[i];
 
           // Step 1: Recalculate data_hash from payload
-          const recalculated = recalculateDataHash(entry.payload);
+          const recalculated = recalculateDataHash(entry.entry_id, entry.payload);
           if (recalculated !== entry.data_hash) {
             result.valid = false;
             result.integrity_errors.push({
@@ -703,7 +703,7 @@ router.post(
 
           for (let j = 0; j < l2Anchor.entries.length; j++) {
             const entry = l2Anchor.entries[j];
-            const recalculated = recalculateDataHash(entry.payload);
+            const recalculated = recalculateDataHash(entry.entry_id, entry.payload);
 
             if (recalculated !== entry.data_hash) {
               result.valid = false;

@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { pool } from "../db/client";
 import { computeHash } from "../utils/hash";
 
@@ -49,13 +50,14 @@ export async function createEntry(
   payload: unknown,
   tags: string[] = [],
 ): Promise<Entry> {
-  const dataHash = computeHash(payload);
+  const entryId = randomUUID();
+  const dataHash = computeHash(entryId, payload);
 
   const result = await pool.query(
-    `INSERT INTO entries (client_id, payload, data_hash, tags)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO entries (id, client_id, payload, data_hash, tags)
+     VALUES ($1, $2, $3, $4, $5)
      RETURNING *`,
-    [clientId, JSON.stringify(payload), dataHash, tags],
+    [entryId, clientId, JSON.stringify(payload), dataHash, tags],
   );
 
   return rowToEntry(result.rows[0]);

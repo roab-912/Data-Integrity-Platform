@@ -326,22 +326,24 @@ const ALGORITHM_DOC_HTML = `<!DOCTYPE html>
 
 <div class="definition">
   <p class="block-title">Definition 3.2 (Data Hash Function).</p>
-  <p>For a payload <em>P</em>, the <em>data hash</em> is:</p>
+  <p>For an entry with identifier <em>id</em> and payload <em>P</em>, the <em>data hash</em> is:</p>
   <p class="center-eq">
-    <span class="fn">data_hash</span>(<em>P</em>) = <span class="fn">H</span>(<span class="fn">UTF8</span>(<span class="fn">S</span>(<em>P</em>)))
+    <span class="fn">data_hash</span>(<em>id</em>, <em>P</em>) = <span class="fn">H</span>(<span class="fn">UTF8</span>(<em>id</em> &#8214; <span class="fn">S</span>(<em>P</em>)))
   </p>
   <p>
-    where <span class="fn">UTF8</span> : Unicode &rarr; {0,1}* is the UTF-8 encoding function.
-    This composite function maps any JSON value to a unique 256-bit digest.
+    where <span class="fn">UTF8</span> : Unicode &rarr; {0,1}* is the UTF-8 encoding function
+    and &#8214; denotes string concatenation.
+    The inclusion of the entry identifier as a nonce guarantees that two entries with identical
+    payloads produce distinct digests, preventing Merkle root collisions across anchoring batches.
   </p>
 </div>
 
 <div class="theorem">
   <p class="block-title">Proposition 3.3 (Determinism).</p>
   <p>
-    For any two JSON objects <em>P</em><sub>1</sub>, <em>P</em><sub>2</sub> that are semantically
+    For a fixed entry identifier <em>id</em> and any two JSON objects <em>P</em><sub>1</sub>, <em>P</em><sub>2</sub> that are semantically
     equivalent (identical key-value mappings at all depths),
-    <span class="fn">data_hash</span>(<em>P</em><sub>1</sub>) = <span class="fn">data_hash</span>(<em>P</em><sub>2</sub>).
+    <span class="fn">data_hash</span>(<em>id</em>, <em>P</em><sub>1</sub>) = <span class="fn">data_hash</span>(<em>id</em>, <em>P</em><sub>2</sub>).
   </p>
 </div>
 
@@ -360,8 +362,8 @@ const ALGORITHM_DOC_HTML = `<!DOCTYPE html>
 <div class="corollary">
   <p class="block-title">Corollary 3.4 (Tamper Evidence).</p>
   <p>
-    Under Assumption 2.3, if <em>P'</em> &ne; <em>P</em> (i.e., <em>P'</em> differs in at least one key-value pair),
-    then <span class="fn">data_hash</span>(<em>P'</em>) &ne; <span class="fn">data_hash</span>(<em>P</em>)
+    Under Assumption 2.3, for a fixed <em>id</em>, if <em>P'</em> &ne; <em>P</em> (i.e., <em>P'</em> differs in at least one key-value pair),
+    then <span class="fn">data_hash</span>(<em>id</em>, <em>P'</em>) &ne; <span class="fn">data_hash</span>(<em>id</em>, <em>P</em>)
     except with probability at most 2<sup>&minus;256</sup>.
   </p>
 </div>
@@ -519,9 +521,9 @@ Layer 3:  [H(V_2[0] || V_2[1])]  =  R  (Merkle root)</div>
     data entries, each with payload <em>P<sub>i</sub></em>. The L2 proof is constructed as follows:
   </p>
   <ol>
-    <li><strong>Leaf computation.</strong> For each entry <em>e<sub>i</sub></em>, compute the leaf:
-      <em>l<sub>i</sub></em> = <span class="fn">data_hash</span>(<em>P<sub>i</sub></em>) =
-      <span class="fn">H</span>(<span class="fn">UTF8</span>(<span class="fn">S</span>(<em>P<sub>i</sub></em>))).</li>
+    <li><strong>Leaf computation.</strong> For each entry <em>e<sub>i</sub></em> with identifier <em>id<sub>i</sub></em>, compute the leaf:
+      <em>l<sub>i</sub></em> = <span class="fn">data_hash</span>(<em>id<sub>i</sub></em>, <em>P<sub>i</sub></em>) =
+      <span class="fn">H</span>(<span class="fn">UTF8</span>(<em>id<sub>i</sub></em> &#8214; <span class="fn">S</span>(<em>P<sub>i</sub></em>))).</li>
     <li><strong>Tree construction.</strong> Build the Merkle tree <em>T</em><sub>L2</sub> over
       <em>L</em> = (<em>l</em><sub>0</sub>, &hellip;, <em>l</em><sub><em>n</em>&minus;1</sub>)
       per Definition 4.3, yielding root <em>R</em><sub>L2</sub>.</li>
@@ -608,11 +610,11 @@ Layer 3:  [H(V_2[0] || V_2[1])]  =  R  (Merkle root)</div>
 <div class="theorem">
   <p class="block-title">Theorem 5.3 (End-to-End Verifiability).</p>
   <p>
-    For any entry <em>e</em> with payload <em>P</em>, there exists a composed proof
+    For any entry <em>e</em> with identifier <em>id</em> and payload <em>P</em>, there exists a composed proof
     (&pi;<sub>L2</sub>, &pi;<sub>L1</sub>) such that the following chain is verifiable:
   </p>
   <p class="center-eq">
-    <em>P</em> &xrarr;<sup><span class="fn">data_hash</span></sup>
+    (<em>id</em>, <em>P</em>) &xrarr;<sup><span class="fn">data_hash</span></sup>
     <em>l</em> &xrarr;<sup>&pi;<sub>L2</sub></sup>
     <em>R</em><sub>L2</sub> &xrarr;<sup>&pi;<sub>L1</sub></sup>
     <em>R</em><sub>L1</sub> &xrarr;<sup><em>tx</em></sup>
@@ -622,7 +624,7 @@ Layer 3:  [H(V_2[0] || V_2[1])]  =  R  (Merkle root)</div>
     Each arrow in this chain is secured by a distinct mechanism:
   </p>
   <ul>
-    <li><em>P</em> &rarr; <em>l</em> : preimage resistance of Keccak-256 (Assumption 2.3)</li>
+    <li>(<em>id</em>, <em>P</em>) &rarr; <em>l</em> : preimage resistance of Keccak-256 (Assumption 2.3)</li>
     <li><em>l</em> &rarr; <em>R</em><sub>L2</sub> : collision resistance of Keccak-256 via Merkle tree (Theorem 4.6)</li>
     <li><em>R</em><sub>L2</sub> &rarr; <em>R</em><sub>L1</sub> : collision resistance of Keccak-256 via Merkle tree (Theorem 4.6)</li>
     <li><em>R</em><sub>L1</sub> &rarr; Ethereum : economic finality of proof-of-stake consensus (Assumption 2.5)</li>
@@ -632,7 +634,7 @@ Layer 3:  [H(V_2[0] || V_2[1])]  =  R  (Merkle root)</div>
 <div class="proof-block">
   <p class="block-title">Proof.</p>
   <p>
-    By construction, <span class="fn">data_hash</span>(<em>P</em>) = <em>l</em> is a leaf of <em>T</em><sub>L2</sub>,
+    By construction, <span class="fn">data_hash</span>(<em>id</em>, <em>P</em>) = <em>l</em> is a leaf of <em>T</em><sub>L2</sub>,
     hence the proof &pi;<sub>L2</sub> satisfies <span class="fn">Verify</span>(<em>l</em>, &pi;<sub>L2</sub>, <em>R</em><sub>L2</sub>) = <em>accept</em>
     by the correctness of tree construction (Definitions 4.3&ndash;4.4).
     Similarly, <em>R</em><sub>L2</sub> is a leaf of <em>T</em><sub>L1</sub>, so
@@ -671,7 +673,7 @@ Layer 3:  [H(V_2[0] || V_2[1])]  =  R  (Merkle root)</div>
 <div class="definition">
   <p class="block-title">Algorithm 6.1 (Single-Entry Verification).</p>
   <p>
-    <strong>Input:</strong> A single-entry proof containing: payload <em>P</em>, claimed data hash <em>h</em>,
+    <strong>Input:</strong> A single-entry proof containing: entry identifier <em>id</em>, payload <em>P</em>, claimed data hash <em>h</em>,
     L2 proof (&pi;<sub>L2</sub>, <em>R</em><sub>L2</sub>), and optionally L1 proof (&pi;<sub>L1</sub>, <em>R</em><sub>L1</sub>).<br>
     <strong>Output:</strong> <em>accept</em> or <em>reject</em> with diagnostic.
   </p>
@@ -679,12 +681,13 @@ Layer 3:  [H(V_2[0] || V_2[1])]  =  R  (Merkle root)</div>
 
 <h4>Step 1 &mdash; Data integrity verification</h4>
 <p>Verify that the payload has not been modified since registration.</p>
-<pre><code>recalculated &larr; H(UTF8(S(P)))
+<pre><code>recalculated &larr; H(UTF8(id || S(P)))
 assert recalculated == h
 
 // Security basis: preimage resistance of Keccak-256
 // If P has been altered in any way, recalculated &ne; h
-// with probability 1 - 2^{-256}</code></pre>
+// with probability 1 - 2^{-256}
+// The id serves as a nonce ensuring hash uniqueness across entries</code></pre>
 
 <h4>Step 2 &mdash; L2 Merkle inclusion verification</h4>
 <p>Verify that the entry was included in the L2 anchor tree.</p>
@@ -749,7 +752,7 @@ assert c == R_L1
     <strong>Output:</strong> <em>accept</em> or <em>reject</em> with per-entry diagnostics.
   </p>
   <ol>
-    <li>For each entry <em>e<sub>i</sub></em>: verify <span class="fn">data_hash</span>(<em>P<sub>i</sub></em>) = <em>h<sub>i</sub></em>.</li>
+    <li>For each entry <em>e<sub>i</sub></em>: verify <span class="fn">data_hash</span>(<em>id<sub>i</sub></em>, <em>P<sub>i</sub></em>) = <em>h<sub>i</sub></em>.</li>
     <li>Reconstruct the complete Merkle tree from the leaf hashes (<em>h</em><sub>0</sub>, &hellip;, <em>h</em><sub><em>n</em>&minus;1</sub>).</li>
     <li>Verify the reconstructed root equals <em>R</em><sub>L2</sub>.</li>
     <li>Optionally: verify each individual proof &pi;<sub><em>i</em></sub> against <em>R</em><sub>L2</sub>.</li>
@@ -775,7 +778,7 @@ assert c == R_L1
     <strong>Output:</strong> <em>accept</em> or <em>reject</em> with per-level diagnostics.
   </p>
   <ol>
-    <li><strong>Entry level:</strong> For each entry in each L2 anchor, verify <span class="fn">data_hash</span>(<em>P<sub>i</sub></em>) = <em>h<sub>i</sub></em>.</li>
+    <li><strong>Entry level:</strong> For each entry in each L2 anchor, verify <span class="fn">data_hash</span>(<em>id<sub>i</sub></em>, <em>P<sub>i</sub></em>) = <em>h<sub>i</sub></em>.</li>
     <li><strong>L2 level:</strong> For each L2 anchor <em>a<sub>j</sub></em>, reconstruct its Merkle tree and verify the root equals <em>R</em><sub>L2</sub>(<em>a<sub>j</sub></em>).</li>
     <li><strong>L1 level:</strong> Reconstruct the L1 Merkle tree from the verified L2 roots and verify the root equals <em>R</em><sub>L1</sub>.</li>
     <li><strong>Ethereum level:</strong> Verify <em>R</em><sub>L1</sub> against the on-chain transaction.</li>
@@ -818,24 +821,28 @@ assert c == R_L1
 <div class="theorem">
   <p class="block-title">Theorem 7.1 (Data Binding).</p>
   <p>
-    Let <em>P</em> be a registered payload with data hash <em>h</em> = <span class="fn">data_hash</span>(<em>P</em>).
+    Let <em>P</em> be a registered payload with identifier <em>id</em> and data hash <em>h</em> = <span class="fn">data_hash</span>(<em>id</em>, <em>P</em>).
     Under Assumption 2.3, no adversary can produce <em>P'</em> &ne; <em>P</em> such that
-    <span class="fn">data_hash</span>(<em>P'</em>) = <em>h</em>, except with probability at most 2<sup>&minus;256</sup>.
+    <span class="fn">data_hash</span>(<em>id</em>, <em>P'</em>) = <em>h</em>, except with probability at most 2<sup>&minus;256</sup>.
   </p>
 </div>
 
 <div class="proof-block">
   <p class="block-title">Proof.</p>
   <p>
-    The function <span class="fn">data_hash</span> is a composition of deterministic injective functions
-    (<span class="fn">canonicalize</span>, <code>JSON.stringify</code>, <span class="fn">UTF8</span>)
-    followed by <span class="fn">H</span>. If <em>P'</em> &ne; <em>P</em> and at least one key-value pair
+    The function <span class="fn">data_hash</span>(<em>id</em>, &middot;) is a composition of deterministic injective functions
+    (identity on <em>id</em>, <span class="fn">canonicalize</span>, <code>JSON.stringify</code>, string concatenation, <span class="fn">UTF8</span>)
+    followed by <span class="fn">H</span>. For a fixed <em>id</em>, if <em>P'</em> &ne; <em>P</em> and at least one key-value pair
     differs, then <span class="fn">S</span>(<em>P'</em>) &ne; <span class="fn">S</span>(<em>P</em>) by the
-    injectivity of canonicalization on distinct objects, and
-    <span class="fn">UTF8</span>(<span class="fn">S</span>(<em>P'</em>)) &ne;
-    <span class="fn">UTF8</span>(<span class="fn">S</span>(<em>P</em>)) by the injectivity of UTF-8.
+    injectivity of canonicalization on distinct objects, hence
+    <em>id</em> &#8214; <span class="fn">S</span>(<em>P'</em>) &ne;
+    <em>id</em> &#8214; <span class="fn">S</span>(<em>P</em>), and
+    <span class="fn">UTF8</span>(<em>id</em> &#8214; <span class="fn">S</span>(<em>P'</em>)) &ne;
+    <span class="fn">UTF8</span>(<em>id</em> &#8214; <span class="fn">S</span>(<em>P</em>)) by the injectivity of UTF-8.
     Therefore finding <em>P'</em> &ne; <em>P</em> with the same hash requires finding a preimage collision
     under <span class="fn">H</span>, contradicting Assumption 2.3.
+    Moreover, distinct entry identifiers guarantee distinct digests even for identical payloads,
+    preventing Merkle root collisions across anchoring batches.
   </p>
   <p class="qed">&#9633;</p>
 </div>

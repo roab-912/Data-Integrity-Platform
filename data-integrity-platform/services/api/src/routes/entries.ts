@@ -45,7 +45,7 @@ async function fetchTimestamp(layer: "l2" | "l1", anchorId: string): Promise<Tim
 }
 
 const HASH_ALGORITHM: HashAlgorithm = {
-  data_hash: "keccak256(UTF8(deterministicStringify(payload)))",
+  data_hash: "keccak256(UTF8(entry_id + deterministicStringify(payload)))",
   deterministicStringify: "JSON.stringify with recursive alphabetical key sorting",
   tree_nodes: "keccak256(concat(left_bytes, right_bytes))",
 };
@@ -383,19 +383,23 @@ router.get(
 
       const l2VerificationSteps = buildVerificationSteps(dataHash, siblings);
 
+      const l2AnchorId = l2Data.anchor.id as string;
+      const l2Timestamp = await fetchTimestamp("l2", l2AnchorId);
+
       const proof: SingleEntryProof = {
-        version: "1.0",
+        version: l2Timestamp ? "1.1" : "1.0",
         type: "single_entry_proof",
         generated_at: new Date().toISOString(),
         hash_algorithm: HASH_ALGORITHM,
         l2: {
           anchor: {
-            id: l2Data.anchor.id as string,
+            id: l2AnchorId,
             chain: l2Data.anchor.chain as string,
             tx_hash: l2Data.anchor.tx_hash as string | null,
             merkle_root: l2Data.anchor.merkle_root as string,
             anchored_at: l2Data.anchor.anchored_at as string,
           },
+          rfc3161_timestamp: l2Timestamp,
           tree: {
             config: {
               hash_function: "keccak-256",
@@ -450,14 +454,18 @@ router.get(
             l1Siblings,
           );
 
+          const l1AnchorId = l1Data.anchor_l1.id as string;
+          const l1Timestamp = await fetchTimestamp("l1", l1AnchorId);
+
           proof.l1 = {
             anchor: {
-              id: l1Data.anchor_l1.id as string,
+              id: l1AnchorId,
               chain: l1Data.anchor_l1.chain as string,
               tx_hash: l1Data.anchor_l1.tx_hash as string | null,
               merkle_root: l1Data.anchor_l1.merkle_root as string,
               anchored_at: l1Data.anchor_l1.anchored_at as string,
             },
+            rfc3161_timestamp: l1Timestamp,
             tree: {
               config: {
                 hash_function: "keccak-256",

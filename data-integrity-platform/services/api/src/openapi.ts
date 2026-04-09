@@ -9,7 +9,7 @@ const entrySchema: OpenAPIV3.SchemaObject = {
     id: { type: "string", format: "uuid", description: "Identifiant unique de l'ecriture (UUID v4, genere automatiquement)." },
     client_id: { type: "string", description: "Identifiant du client ayant soumis l'ecriture. Utilise pour filtrer et regrouper les ecritures.", example: "client-abc" },
     payload: { type: "object", description: "Donnees JSON arbitraires soumises par le client. Ce contenu est hashe en keccak-256 pour produire data_hash.", example: { document: "facture-001", amount: 1500 } },
-    data_hash: { type: "string", description: "Hash keccak-256 du payload (stringify deterministe avec tri des cles). Format : 0x suivi de 64 caracteres hexadecimaux.", example: "0xabc123def456789abc123def456789abc123def456789abc123def456789abcdef" },
+    data_hash: { type: "string", description: "Hash keccak-256 de l'entry_id concatene au payload (stringify deterministe avec tri des cles) : keccak256(entry_id + deterministicStringify(payload)). L'inclusion de l'ID garantit l'unicite du hash meme pour des payloads identiques. Format : 0x suivi de 64 caracteres hexadecimaux.", example: "0xabc123def456789abc123def456789abc123def456789abc123def456789abcdef" },
     sequence_number: { type: "integer", description: "Numero de sequence global, auto-incremente. Utilise pour la pagination par curseur et garantir l'ordre d'insertion.", example: 1 },
     created_at: { type: "string", format: "date-time", description: "Date et heure de creation de l'ecriture (ISO 8601, UTC)." },
     first_anchor_l2_id: { type: "string", format: "uuid", nullable: true, description: "ID du premier ancrage L2 ayant inclus cette ecriture. null si pas encore ancree." },
@@ -209,13 +209,30 @@ const anchoredResponseSchema: OpenAPIV3.SchemaObject = {
 
 const verifyRequestSchema: OpenAPIV3.SchemaObject = {
   type: "object",
-  required: ["type"],
-  description: "Fichier de preuve JSON a verifier. Trois types supportes : single_entry_proof, l2_anchor_proof, l1_anchor_proof.",
+  description:
+    "Fichier de preuve JSON a verifier. Quatre formats supportes :\n\n" +
+    "- **single_entry_proof** : preuve individuelle (L2 + L1 optionnel).\n" +
+    "- **l2_anchor_proof** : batch d'ecritures d'un ancrage L2.\n" +
+    "- **l1_anchor_proof** : batch d'ancrages L2 d'un ancrage L1.\n" +
+    "- **Client proofs batch** : format `{ client_id, total, proofs }` retourne par `/entries/proofs/by-client/:client_id` (pas de champ `type`).",
   properties: {
     type: {
       type: "string",
       enum: ["single_entry_proof", "l2_anchor_proof", "l1_anchor_proof"],
-      description: "Type de preuve. Determine la structure attendue et la methode de verification.",
+      description: "Type de preuve (requis sauf pour le format client_proofs_batch). Determine la structure attendue et la methode de verification.",
+    },
+    client_id: {
+      type: "string",
+      description: "(client_proofs_batch) Identifiant du client. Present a la place de `type` pour le format batch client.",
+    },
+    total: {
+      type: "integer",
+      description: "(client_proofs_batch) Nombre total de preuves dans le batch.",
+    },
+    proofs: {
+      type: "array",
+      description: "(client_proofs_batch) Liste des preuves individuelles (SingleEntryProof) a verifier.",
+      items: { type: "object" },
     },
     l2: {
       type: "object",
@@ -251,7 +268,7 @@ const verifyRequestSchema: OpenAPIV3.SchemaObject = {
       description: "(single_entry_proof) Donnees de l'ecriture a verifier.",
       properties: {
         entry_id: { type: "string", format: "uuid" },
-        payload: { type: "object", description: "Payload original dont le hash sera recalcule." },
+        payload: { type: "object", description: "Payload original dont le hash sera recalcule (avec l'entry_id comme nonce)." },
         data_hash: { type: "string", description: "Hash attendu du payload." },
         leaf_index: { type: "integer" },
       },
@@ -276,17 +293,55 @@ const verifyRequestSchema: OpenAPIV3.SchemaObject = {
     },
     l2_anchors: {
       type: "array",
-      description: "(l1_anchor_proof) Liste des ancrages L2 avec leurs preuves Merkle vers la racine L1.",
+      description: "(l1_anchor_proof) Liste des ancrages L2 avec leurs preuves Merkle vers la racine L1. Chaque ancrage L2 contient ses ecritures pour verification complete de la chaine.",
       items: {
         type: "object",
         properties: {
           anchor_l2_id: { type: "string", format: "uuid" },
           merkle_root: { type: "string", description: "Racine Merkle de l'ancrage L2 (utilisee comme feuille L1)." },
+          tree_size: { type: "integer", description: "Nombre d'ecritures dans l'ancrage L2." },
           leaf_index: { type: "integer" },
           merkle_proof: { type: "object", properties: { siblings: { type: "array", items: siblingSchema } } },
+          entries: {
+            type: "array",
+            description: "Ecritures de l'ancrage L2, pour reconstruire l'arbre L2 et verifier les data_hash.",
+            items: {
+              type: "object",
+              properties: {
+                leaf_index: { type: "integer" },
+                entry_id: { type: "string", format: "uuid" },
+                payload: { type: "object" },
+                data_hash: { type: "string" },
+              },
+            },
+          },
         },
       },
     },
+  },
+};
+
+const blockchainVerificationSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  nullable: true,
+  description: "Resultat de la verification on-chain. null si le service d'ancrage est indisponible.",
+  properties: {
+    verified: { type: "boolean", description: "true si la racine a ete trouvee on-chain." },
+    chain: { type: "string", description: "Nom de la blockchain.", example: "local" },
+    chain_id: { type: "integer", nullable: true, description: "ID de la chaine." },
+    contract_address: { type: "string", description: "Adresse du smart contract." },
+    on_chain_timestamp: { type: "integer", description: "Timestamp Unix de l'enregistrement on-chain.", example: 1700000000 },
+    error: { type: "string", description: "Message d'erreur si la verification a echoue." },
+  },
+};
+
+const integrityErrorSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  required: ["level", "message", "details"],
+  properties: {
+    level: { type: "string", enum: ["entry", "l2", "l1", "blockchain"], description: "Niveau de l'erreur detectee." },
+    message: { type: "string", description: "Message d'erreur detaille en francais." },
+    details: { type: "object", additionalProperties: true, description: "Details specifiques a l'erreur (champs variables selon le type)." },
   },
 };
 
@@ -295,16 +350,15 @@ const verifyResponseSchema: OpenAPIV3.SchemaObject = {
   properties: {
     data: {
       type: "object",
-      required: ["valid"],
+      required: ["valid", "entries_verified", "l2_verified", "l1_verified", "l2_blockchain", "l1_blockchain", "integrity_errors"],
       properties: {
         valid: { type: "boolean", description: "true si toutes les verifications cryptographiques sont passees." },
-        entries_verified: { type: "integer", description: "Nombre d'ecritures verifiees (single_entry_proof ou l2_anchor_proof)." },
-        l2_anchors_verified: { type: "integer", description: "Nombre d'ancrages L2 verifies (l1_anchor_proof)." },
+        entries_verified: { type: "integer", description: "Nombre d'ecritures verifiees." },
         l2_verified: { type: "boolean", description: "true si la chaine de preuve L2 est valide." },
         l1_verified: { type: "boolean", nullable: true, description: "true si la chaine L1 est valide. null si pas de preuve L1 presente." },
-        error: { type: "string", description: "Message d'erreur detaille en cas d'echec (valid=false)." },
-        failed_entry_index: { type: "integer", description: "Index de l'ecriture ayant echoue (l2_anchor_proof)." },
-        failed_l2_anchor_index: { type: "integer", description: "Index de l'ancrage L2 ayant echoue (l1_anchor_proof)." },
+        l2_blockchain: blockchainVerificationSchema,
+        l1_blockchain: blockchainVerificationSchema,
+        integrity_errors: { type: "array", items: integrityErrorSchema, description: "Liste des erreurs d'integrite detectees. Vide si valid=true." },
       },
     },
   },
@@ -429,20 +483,51 @@ const l1ProofFileSchema: OpenAPIV3.SchemaObject = {
 
 // ── Single entry proof response ──────────────────────────────
 
+const rfc3161TimestampSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  nullable: true,
+  description: "Horodatage RFC 3161 (TSA) de l'ancrage. Present si un serveur TSA est configure.",
+  properties: {
+    tsa_url: { type: "string", description: "URL du serveur TSA utilise.", example: "http://timestamp.example.com" },
+    hash_algorithm: { type: "string", description: "Algorithme de hash utilise pour le message.", example: "SHA-256" },
+    hashed_message: { type: "string", description: "Hash SHA-256 du merkle_root, soumis au TSA." },
+    tsa_timestamp: { type: "string", format: "date-time", description: "Date et heure certifiee par le TSA." },
+    token_base64: { type: "string", description: "Token TSA (TimeStampResp DER) encode en base64." },
+    verification: {
+      type: "object",
+      properties: {
+        instructions: { type: "string", description: "Instructions pour verifier le token TSA." },
+      },
+    },
+  },
+};
+
+const hashAlgorithmSchema: OpenAPIV3.SchemaObject = {
+  type: "object",
+  description: "Description des algorithmes de hash utilises pour le calcul du data_hash et la construction de l'arbre.",
+  properties: {
+    data_hash: { type: "string", description: "Formule de calcul du hash des donnees. L'entry_id sert de nonce pour garantir l'unicite.", example: "keccak256(UTF8(entry_id + deterministicStringify(payload)))" },
+    deterministicStringify: { type: "string", description: "Methode de serialisation deterministe.", example: "JSON.stringify with recursive alphabetical key sorting" },
+    tree_nodes: { type: "string", description: "Formule de calcul des noeuds de l'arbre.", example: "keccak256(concat(left_bytes, right_bytes))" },
+  },
+};
+
 const singleEntryProofSchema: OpenAPIV3.SchemaObject = {
   type: "object",
-  required: ["version", "type", "generated_at", "l2", "entry", "verification"],
-  description: "Preuve individuelle complete : chaine L2 (obligatoire) + chaine L1 (si ancree).",
+  required: ["version", "type", "generated_at", "hash_algorithm", "l2", "entry", "verification"],
+  description: "Preuve individuelle complete : chaine L2 (obligatoire) + chaine L1 (si ancree). Version 1.0 sans horodatage TSA, 1.1 avec.",
   properties: {
-    version: { type: "string", example: "1.0" },
+    version: { type: "string", description: "Version du format : 1.0 (sans TSA) ou 1.1 (avec TSA).", example: "1.0" },
     type: { type: "string", enum: ["single_entry_proof"] },
     generated_at: { type: "string", format: "date-time" },
+    hash_algorithm: hashAlgorithmSchema,
     l2: {
       type: "object",
       required: ["anchor", "tree", "merkle_proof", "verification_steps"],
       description: "Preuve L2 : prouve que l'ecriture est incluse dans un ancrage L2.",
       properties: {
         anchor: anchorInfoSchema,
+        rfc3161_timestamp: rfc3161TimestampSchema,
         tree: treeInfoSchema,
         merkle_proof: { type: "object", properties: { siblings: { type: "array", items: siblingSchema } } },
         verification_steps: { type: "array", description: "Etapes de verification L2, du data_hash a la merkle_root.", items: verificationStepSchema },
@@ -454,6 +539,7 @@ const singleEntryProofSchema: OpenAPIV3.SchemaObject = {
       description: "Preuve L1 (present uniquement si status=anchored_l1) : prouve que la racine L2 est incluse dans un ancrage L1 Ethereum.",
       properties: {
         anchor: anchorInfoSchema,
+        rfc3161_timestamp: rfc3161TimestampSchema,
         tree: treeInfoSchema,
         l2_merkle_root: { type: "string", description: "Racine Merkle L2, utilisee comme feuille dans l'arbre L1. Doit correspondre a l2.anchor.merkle_root." },
         leaf_index: { type: "integer", description: "Position de la racine L2 dans l'arbre L1." },
@@ -470,7 +556,7 @@ const singleEntryProofSchema: OpenAPIV3.SchemaObject = {
         entry_id: { type: "string", format: "uuid" },
         client_id: { type: "string" },
         tags: { type: "array", items: { type: "string" }, description: "Tags associes a l'ecriture." },
-        payload: { type: "object", description: "Payload original. Recalculer keccak256(deterministicStringify(payload)) doit donner data_hash." },
+        payload: { type: "object", description: "Payload original. Recalculer keccak256(entry_id + deterministicStringify(payload)) doit donner data_hash." },
         data_hash: { type: "string" },
         created_at: { type: "string", format: "date-time" },
         sequence_number: { type: "integer" },
@@ -543,8 +629,9 @@ export const openApiDocument: OpenAPIV3.Document = {
         tags: ["Entries"],
         summary: "Creer une ecriture",
         description:
-          "Cree une nouvelle ecriture append-only. Le hash keccak-256 du payload est calcule automatiquement " +
-          "via un stringify deterministe (cles triees). L'ecriture est immutable apres creation : " +
+          "Cree une nouvelle ecriture append-only. Le hash keccak-256 est calcule automatiquement a partir de " +
+          "l'ID de l'ecriture concatene au payload (stringify deterministe avec cles triees). " +
+          "L'inclusion de l'ID garantit l'unicite du hash. L'ecriture est immutable apres creation : " +
           "seul le statut et les references d'ancrage peuvent etre mis a jour.",
         requestBody: {
           required: true,
@@ -827,6 +914,7 @@ export const openApiDocument: OpenAPIV3.Document = {
         responses: {
           "200": { description: "Fichier de preuve L2 JSON.", content: { "application/json": { schema: l2ProofFileSchema } } },
           "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces refuse : chemin du fichier en dehors du repertoire autorise.", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "Preuve non trouvee ou fichier manquant.", content: { "application/json": { schema: errorResponse } } },
           "500": { description: "Verification d'integrite du fichier echouee.", content: { "application/json": { schema: errorResponse } } },
         },
@@ -906,8 +994,88 @@ export const openApiDocument: OpenAPIV3.Document = {
         responses: {
           "200": { description: "Fichier de preuve L1 JSON.", content: { "application/json": { schema: l1ProofFileSchema } } },
           "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces refuse : chemin du fichier en dehors du repertoire autorise.", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "Preuve non trouvee ou fichier manquant.", content: { "application/json": { schema: errorResponse } } },
           "500": { description: "Verification d'integrite du fichier echouee.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    // ── Blockchain ──────────────────────────────────────────
+    "/api/v1/anchors/blockchain/status": {
+      get: {
+        tags: ["Blockchain"],
+        summary: "Statut des transactions blockchain",
+        description:
+          "Retourne le nombre de transactions blockchain par couche (L2/L1) et par statut " +
+          "(pending, submitted, confirmed, failed). Permet de surveiller l'etat des ecritures on-chain.",
+        responses: {
+          "200": {
+            description: "Statut des transactions par couche.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["layer", "pending", "submitted", "confirmed", "failed"],
+                        properties: {
+                          layer: { type: "string", enum: ["l2", "l1"], description: "Couche blockchain." },
+                          pending: { type: "integer", description: "Transactions en attente d'envoi." },
+                          submitted: { type: "integer", description: "Transactions envoyees, en attente de confirmation." },
+                          confirmed: { type: "integer", description: "Transactions confirmees on-chain." },
+                          failed: { type: "integer", description: "Transactions echouees." },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "503": { description: "Service d'ancrage indisponible.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/v1/anchors/blockchain/retry": {
+      post: {
+        tags: ["Blockchain"],
+        summary: "Relancer les transactions echouees",
+        description:
+          "Relance les transactions blockchain en statut `failed`. " +
+          "Peut etre filtre par couche (L2/L1) via le parametre `layer`.",
+        parameters: [
+          {
+            name: "layer",
+            in: "query",
+            schema: { type: "string", enum: ["l2", "l1"] },
+            description: "Couche a relancer. Si omis, relance les deux couches.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Nombre de transactions relancees.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      properties: {
+                        retried: { type: "integer", description: "Nombre de transactions relancees.", example: 3 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "Valeur de layer invalide.", content: { "application/json": { schema: errorResponse } } },
+          "503": { description: "Service d'ancrage indisponible.", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
@@ -918,12 +1086,14 @@ export const openApiDocument: OpenAPIV3.Document = {
         tags: ["Verification"],
         summary: "Verifier un fichier de preuve",
         description:
-          "Verifie cryptographiquement un fichier de preuve. Trois types supportes :\n\n" +
+          "Verifie cryptographiquement un fichier de preuve. Quatre formats acceptes :\n\n" +
           "- **single_entry_proof** : Verifie le hash du payload, la chaine L2 et optionnellement la chaine L1.\n" +
           "- **l2_anchor_proof** : Verifie toutes les ecritures d'un batch L2 contre la merkle_root.\n" +
-          "- **l1_anchor_proof** : Verifie tous les ancrages L2 d'un batch L1 contre la merkle_root L1.\n\n" +
+          "- **l1_anchor_proof** : Verifie tous les ancrages L2 d'un batch L1 contre la merkle_root L1 (verification complete de la chaine : data_hash -> L2 -> L1).\n" +
+          "- **Client proofs batch** : Accepte le format `{ client_id, total, proofs }` retourne par `/entries/proofs/by-client/:client_id` et verifie chaque preuve individuelle.\n\n" +
+          "Le body peut etre envoye directement ou dans une enveloppe `{ data: ... }`.\n\n" +
           "**Verifications effectuees :**\n" +
-          "1. Recalcul du data_hash depuis le payload (keccak-256)\n" +
+          "1. Recalcul du data_hash depuis l'entry_id + payload (keccak-256)\n" +
           "2. Reconstruction de la racine Merkle depuis les siblings\n" +
           "3. Coherence des verification_steps : chaque etape est recalculee et comparee\n" +
           "4. Coherence entre verification_steps et merkle_proof (siblings, positions)\n" +
