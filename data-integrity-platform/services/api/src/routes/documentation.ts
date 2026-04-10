@@ -122,6 +122,7 @@ const ALGORITHM_DOC_HTML = `<!DOCTYPE html>
     <li><a href="#security-model">Security Model and Assumptions</a>
       <ol style="margin-top:0.25rem; margin-bottom:0.25rem;">
         <li><a href="#keccak">The Keccak-256 Hash Function</a></li>
+        <li><a href="#sha256-support">SHA-256 Support</a></li>
         <li><a href="#ethereum">The Ethereum Immutability Assumption</a></li>
       </ol>
     </li>
@@ -248,7 +249,26 @@ const ALGORITHM_DOC_HTML = `<!DOCTYPE html>
   </p>
 </div>
 
-<h3 id="ethereum">2.2 The Ethereum Immutability Assumption</h3>
+<h3 id="sha256-support">2.2 SHA-256 Support</h3>
+<p>
+  This platform supports two hash algorithms, configurable at deployment via the
+  <code>HASH_ALGORITHM</code> environment variable:
+</p>
+<ul>
+  <li><strong>keccak-256</strong> (default) &mdash; Ethereum-native, optimal for on-chain verification.</li>
+  <li><strong>sha-256</strong> &mdash; Standard for RGS, ETSI (EN 319 421/422), and RFC 3161 compliance.</li>
+</ul>
+<p>
+  The choice applies to the entire instance: data_hash computation, Merkle tree nodes, and proof file hashing.
+  The RFC 3161 TSA request always uses SHA-256 regardless of instance configuration.
+</p>
+<p>
+  <strong>Cross-algorithm verification:</strong> The <code>/api/v1/verify</code> endpoint detects the algorithm
+  from the proof&apos;s <code>hash_algorithm</code> descriptor, allowing verification of proofs generated with
+  either algorithm regardless of the current instance configuration.
+</p>
+
+<h3 id="ethereum">2.3 The Ethereum Immutability Assumption</h3>
 
 <div class="definition">
   <p class="block-title">Assumption 2.5 (Ethereum Finality).</p>
@@ -386,7 +406,7 @@ const ALGORITHM_DOC_HTML = `<!DOCTYPE html>
   <p>The platform uses the following fixed parameters for all Merkle trees:</p>
   <table>
     <tr><th>Parameter</th><th>Value</th><th>Rationale</th></tr>
-    <tr><td><code>hash_function</code></td><td>Keccak-256</td><td>Ethereum-native; sponge construction independent of SHA-2</td></tr>
+    <tr><td><code>hash_function</code></td><td>Keccak-256 or SHA-256</td><td>Configurable via <code>HASH_ALGORITHM</code>; keccak-256 (default) for Ethereum-native verification, sha-256 for RGS/ETSI/RFC 3161 compliance</td></tr>
     <tr><td><code>leaf_encoding</code></td><td><code>raw-hash</code></td><td>Leaves are pre-computed digests; no double hashing</td></tr>
     <tr><td><code>padding_strategy</code></td><td><code>duplicate-last</code></td><td>Deterministic; avoids introducing predictable zero-leaves</td></tr>
     <tr><td><code>sort_leaves</code></td><td><code>false</code></td><td>Preserves insertion order for sequential auditability</td></tr>

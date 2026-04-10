@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import fs from "fs/promises";
 import path from "path";
 import { z } from "zod";
-import { keccak256, toUtf8Bytes } from "ethers";
+import { hashUtf8 } from "../shared/hash";
 import { config } from "../config";
 import {
   listAnchorsL2,
@@ -45,7 +45,7 @@ async function readProofFileSafe(
     throw new AppError(404, "Proof file missing from filesystem");
   }
 
-  const actualHash = keccak256(toUtf8Bytes(content));
+  const actualHash = hashUtf8(content);
   if (actualHash !== expectedHash) {
     throw new AppError(500, "Proof file integrity check failed: hash mismatch");
   }

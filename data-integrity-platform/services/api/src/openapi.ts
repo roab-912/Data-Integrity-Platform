@@ -8,8 +8,8 @@ const entrySchema: OpenAPIV3.SchemaObject = {
   properties: {
     id: { type: "string", format: "uuid", description: "Identifiant unique de l'ecriture (UUID v4, genere automatiquement)." },
     client_id: { type: "string", description: "Identifiant du client ayant soumis l'ecriture. Utilise pour filtrer et regrouper les ecritures.", example: "client-abc" },
-    payload: { type: "object", description: "Donnees JSON arbitraires soumises par le client. Ce contenu est hashe en keccak-256 pour produire data_hash.", example: { document: "facture-001", amount: 1500 } },
-    data_hash: { type: "string", description: "Hash keccak-256 de l'entry_id concatene au payload (stringify deterministe avec tri des cles) : keccak256(entry_id + deterministicStringify(payload)). L'inclusion de l'ID garantit l'unicite du hash meme pour des payloads identiques. Format : 0x suivi de 64 caracteres hexadecimaux.", example: "0xabc123def456789abc123def456789abc123def456789abc123def456789abcdef" },
+    payload: { type: "object", description: "Donnees JSON arbitraires soumises par le client. Ce contenu est hashe en keccak-256 ou sha-256 (configurable) pour produire data_hash.", example: { document: "facture-001", amount: 1500 } },
+    data_hash: { type: "string", description: "Hash de l'entry_id concatene au payload (stringify deterministe avec tri des cles). Algorithme configurable : keccak-256 (defaut) ou sha-256. Format : 0x suivi de 64 caracteres hexadecimaux.", example: "0xabc123def456789abc123def456789abc123def456789abc123def456789abcdef" },
     sequence_number: { type: "integer", description: "Numero de sequence global, auto-incremente. Utilise pour la pagination par curseur et garantir l'ordre d'insertion.", example: 1 },
     created_at: { type: "string", format: "date-time", description: "Date et heure de creation de l'ecriture (ISO 8601, UTC)." },
     first_anchor_l2_id: { type: "string", format: "uuid", nullable: true, description: "ID du premier ancrage L2 ayant inclus cette ecriture. null si pas encore ancree." },
@@ -42,7 +42,7 @@ const anchorL2Schema: OpenAPIV3.SchemaObject = {
       type: "object",
       description: "Configuration de l'arbre de Merkle : fonction de hash, encodage des feuilles, strategie de padding.",
       properties: {
-        hashFunction: { type: "string", description: "Algorithme de hash utilise.", example: "keccak-256" },
+        hashFunction: { type: "string", enum: ["keccak-256", "sha-256"], description: "Algorithme de hash utilise.", example: "keccak-256" },
         leafEncoding: { type: "string", description: "Encodage des feuilles.", example: "raw-hash" },
         paddingStrategy: { type: "string", description: "Strategie de padding pour arrondir a une puissance de 2.", example: "duplicate-last" },
         sortLeaves: { type: "boolean", description: "Indique si les feuilles sont triees avant construction.", example: false },
@@ -58,6 +58,7 @@ const anchorL2Schema: OpenAPIV3.SchemaObject = {
     },
     l1_anchor_id: { type: "string", format: "uuid", nullable: true, description: "ID de l'ancrage L1 qui inclut cet ancrage L2. null si pas encore ancre en L1." },
     entries_count: { type: "integer", description: "Nombre d'ecritures incluses dans cet ancrage L2.", example: 5 },
+    hash_algorithm: { type: "string", enum: ["keccak-256", "sha-256"], description: "Algorithme de hash utilise pour cet ancrage.", example: "keccak-256" },
   },
 };
 
@@ -74,7 +75,7 @@ const anchorL1Schema: OpenAPIV3.SchemaObject = {
       type: "object",
       description: "Configuration de l'arbre de Merkle L1.",
       properties: {
-        hashFunction: { type: "string", example: "keccak-256" },
+        hashFunction: { type: "string", enum: ["keccak-256", "sha-256"], description: "Algorithme de hash utilise.", example: "keccak-256" },
         leafEncoding: { type: "string", example: "raw-hash" },
         paddingStrategy: { type: "string", example: "duplicate-last" },
         sortLeaves: { type: "boolean", example: false },
@@ -89,6 +90,7 @@ const anchorL1Schema: OpenAPIV3.SchemaObject = {
       description: "Statut de l'ancrage L1 : pending = en attente de confirmation blockchain, confirmed = confirme, failed = echec.",
     },
     l2_anchors_count: { type: "integer", description: "Nombre d'ancrages L2 inclus dans cet ancrage L1.", example: 3 },
+    hash_algorithm: { type: "string", enum: ["keccak-256", "sha-256"], description: "Algorithme de hash utilise pour cet ancrage.", example: "keccak-256" },
   },
 };
 
@@ -149,7 +151,7 @@ const verificationStepSchema: OpenAPIV3.SchemaObject = {
     current_hash: { type: "string", description: "Hash courant avant cette etape." },
     sibling_hash: { type: "string", description: "Hash du noeud frere utilise a cette etape." },
     sibling_position: { type: "string", enum: ["left", "right"], description: "Position du frere." },
-    computation: { type: "string", description: "Expression de calcul : keccak256(left + right).", example: "keccak256(0xabc... + 0xdef...)" },
+    computation: { type: "string", description: "Expression de calcul : hash(left + right), avec l'algorithme configure (keccak-256 ou sha-256).", example: "keccak256(0xabc... + 0xdef...)" },
     result: { type: "string", description: "Hash resultant de cette etape." },
   },
 };
@@ -196,7 +198,7 @@ const anchoredResponseSchema: OpenAPIV3.SchemaObject = {
           properties: {
             id: { type: "string", format: "uuid", description: "ID du fichier de preuve en base." },
             file_path: { type: "string", description: "Chemin du fichier sur le systeme de fichiers." },
-            file_hash: { type: "string", description: "Hash keccak-256 du contenu du fichier, pour verification d'integrite." },
+            file_hash: { type: "string", description: "Hash (keccak-256 ou sha-256) du contenu du fichier, pour verification d'integrite." },
           },
         },
         message: { type: "string", description: "Message informatif (present si anchored=false)." },
@@ -416,7 +418,7 @@ const l2ProofFileSchema: OpenAPIV3.SchemaObject = {
           entry_id: { type: "string", format: "uuid", description: "ID de l'ecriture." },
           client_id: { type: "string", description: "ID du client." },
           payload: { type: "object", description: "Payload original." },
-          data_hash: { type: "string", description: "Hash keccak-256 du payload." },
+          data_hash: { type: "string", description: "Hash (keccak-256 ou sha-256) du payload." },
           created_at: { type: "string", format: "date-time" },
           sequence_number: { type: "integer" },
           merkle_proof: {
@@ -504,11 +506,11 @@ const rfc3161TimestampSchema: OpenAPIV3.SchemaObject = {
 
 const hashAlgorithmSchema: OpenAPIV3.SchemaObject = {
   type: "object",
-  description: "Description des algorithmes de hash utilises pour le calcul du data_hash et la construction de l'arbre.",
+  description: "Description des algorithmes de hash utilises pour le calcul du data_hash et la construction de l'arbre. Algorithme configurable : keccak-256 (defaut) ou sha-256.",
   properties: {
-    data_hash: { type: "string", description: "Formule de calcul du hash des donnees. L'entry_id sert de nonce pour garantir l'unicite.", example: "keccak256(UTF8(entry_id + deterministicStringify(payload)))" },
+    data_hash: { type: "string", description: "Formule de calcul du hash des donnees (keccak-256 ou sha-256 selon configuration). L'entry_id sert de nonce pour garantir l'unicite.", example: "keccak256(UTF8(entry_id + deterministicStringify(payload)))" },
     deterministicStringify: { type: "string", description: "Methode de serialisation deterministe.", example: "JSON.stringify with recursive alphabetical key sorting" },
-    tree_nodes: { type: "string", description: "Formule de calcul des noeuds de l'arbre.", example: "keccak256(concat(left_bytes, right_bytes))" },
+    tree_nodes: { type: "string", description: "Formule de calcul des noeuds de l'arbre (keccak-256 ou sha-256 selon configuration).", example: "keccak256(concat(left_bytes, right_bytes))" },
   },
 };
 
@@ -556,7 +558,7 @@ const singleEntryProofSchema: OpenAPIV3.SchemaObject = {
         entry_id: { type: "string", format: "uuid" },
         client_id: { type: "string" },
         tags: { type: "array", items: { type: "string" }, description: "Tags associes a l'ecriture." },
-        payload: { type: "object", description: "Payload original. Recalculer keccak256(entry_id + deterministicStringify(payload)) doit donner data_hash." },
+        payload: { type: "object", description: "Payload original. Recalculer hash(entry_id + deterministicStringify(payload)) avec l'algorithme indique dans hash_algorithm doit donner data_hash." },
         data_hash: { type: "string" },
         created_at: { type: "string", format: "date-time" },
         sequence_number: { type: "integer" },
@@ -629,7 +631,7 @@ export const openApiDocument: OpenAPIV3.Document = {
         tags: ["Entries"],
         summary: "Creer une ecriture",
         description:
-          "Cree une nouvelle ecriture append-only. Le hash keccak-256 est calcule automatiquement a partir de " +
+          "Cree une nouvelle ecriture append-only. Le hash (keccak-256 ou sha-256, configurable) est calcule automatiquement a partir de " +
           "l'ID de l'ecriture concatene au payload (stringify deterministe avec cles triees). " +
           "L'inclusion de l'ID garantit l'unicite du hash. L'ecriture est immutable apres creation : " +
           "seul le statut et les references d'ancrage peuvent etre mis a jour.",
@@ -909,7 +911,7 @@ export const openApiDocument: OpenAPIV3.Document = {
           "Telecharge le fichier de preuve JSON d'un ancrage L2. " +
           "Contient toutes les ecritures du batch horaire avec leurs preuves Merkle individuelles, " +
           "ainsi que la visualisation complete de l'arbre.\n\n" +
-          "L'integrite du fichier est verifiee via son hash keccak-256 avant envoi.",
+          "L'integrite du fichier est verifiee via son hash (keccak-256 ou sha-256) avant envoi.",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L2." }],
         responses: {
           "200": { description: "Fichier de preuve L2 JSON.", content: { "application/json": { schema: l2ProofFileSchema } } },
@@ -989,7 +991,7 @@ export const openApiDocument: OpenAPIV3.Document = {
         description:
           "Telecharge le fichier de preuve JSON d'un ancrage L1. " +
           "Contient tous les ancrages L2 du batch journalier avec leurs preuves Merkle vers la racine L1.\n\n" +
-          "L'integrite du fichier est verifiee via son hash keccak-256 avant envoi.",
+          "L'integrite du fichier est verifiee via son hash (keccak-256 ou sha-256) avant envoi.",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L1." }],
         responses: {
           "200": { description: "Fichier de preuve L1 JSON.", content: { "application/json": { schema: l1ProofFileSchema } } },
@@ -1093,7 +1095,7 @@ export const openApiDocument: OpenAPIV3.Document = {
           "- **Client proofs batch** : Accepte le format `{ client_id, total, proofs }` retourne par `/entries/proofs/by-client/:client_id` et verifie chaque preuve individuelle.\n\n" +
           "Le body peut etre envoye directement ou dans une enveloppe `{ data: ... }`.\n\n" +
           "**Verifications effectuees :**\n" +
-          "1. Recalcul du data_hash depuis l'entry_id + payload (keccak-256)\n" +
+          "1. Recalcul du data_hash depuis l'entry_id + payload (keccak-256 ou sha-256, detecte depuis le descripteur hash_algorithm de la preuve)\n" +
           "2. Reconstruction de la racine Merkle depuis les siblings\n" +
           "3. Coherence des verification_steps : chaque etape est recalculee et comparee\n" +
           "4. Coherence entre verification_steps et merkle_proof (siblings, positions)\n" +

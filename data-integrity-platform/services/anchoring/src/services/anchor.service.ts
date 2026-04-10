@@ -1,5 +1,6 @@
 import { pool } from "../db/client";
 import { config } from "../config";
+import { getHashAlgorithm } from "../shared/hash";
 import { MerkleTree } from "../merkle/tree";
 import { generateL2ProofFile, generateL1ProofFile } from "./proof.service";
 import { timestampAnchor, type TimestampToken } from "./timestamp.service";
@@ -88,10 +89,10 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
 
     // 3. Insert L2 anchor
     const anchorRes = await client.query(
-      `INSERT INTO anchors_l2 (chain, merkle_root, tree_size, tree_config, status)
-       VALUES ($1, $2, $3, $4, 'confirmed')
+      `INSERT INTO anchors_l2 (chain, merkle_root, tree_size, tree_config, status, hash_algorithm)
+       VALUES ($1, $2, $3, $4, 'confirmed', $5)
        RETURNING *`,
-      [config.l2.blockchain.chain, result.root, result.treeSize, JSON.stringify(treeConfig)],
+      [config.l2.blockchain.chain, result.root, result.treeSize, JSON.stringify(treeConfig), getHashAlgorithm()],
     );
 
     const anchor = anchorRes.rows[0];
@@ -219,10 +220,10 @@ export async function performAnchorL1(): Promise<AnchorL1Result> {
 
     // 3. Insert L1 anchor
     const anchorRes = await client.query(
-      `INSERT INTO anchors_l1 (chain, merkle_root, tree_size, tree_config, status)
-       VALUES ($1, $2, $3, $4, 'confirmed')
+      `INSERT INTO anchors_l1 (chain, merkle_root, tree_size, tree_config, status, hash_algorithm)
+       VALUES ($1, $2, $3, $4, 'confirmed', $5)
        RETURNING *`,
-      [config.l1.blockchain.chain, result.root, result.treeSize, JSON.stringify(treeConfig)],
+      [config.l1.blockchain.chain, result.root, result.treeSize, JSON.stringify(treeConfig), getHashAlgorithm()],
     );
 
     const anchor = anchorRes.rows[0];

@@ -1,4 +1,5 @@
 {
+  "hash_algorithm": "keccak-256",
   "timestamp": {
     "enabled": true,
     "tsa_url": "https://freetsa.org/tsr",

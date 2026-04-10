@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { keccak256, toUtf8Bytes } from "ethers";
+import { hashUtf8, getAlgorithmDescriptor, getHashAlgorithm } from "../shared/hash";
 import { config } from "../config";
 import type { MerkleTreeLayer, MerkleTreeNode } from "../shared/types";
 import type { PoolClient } from "pg";
@@ -51,15 +51,6 @@ interface ItemInfo {
   leaf_index: number;
 }
 
-/**
- * Description des algorithmes de hash utilisés.
- * Inclus dans chaque fichier de preuve pour permettre la vérification autonome.
- */
-const HASH_ALGORITHM = {
-  data_hash: "keccak256(UTF8(deterministicStringify(payload)))",
-  deterministicStringify: "JSON.stringify with recursive alphabetical key sorting",
-  tree_nodes: "keccak256(concat(left_bytes, right_bytes))",
-};
 
 function buildTreeVisualization(
   layers: string[][],
@@ -96,7 +87,8 @@ function buildTreeVisualization(
         const prevLayer = level - 1;
         const leftIdx = index * 2;
         const rightIdx = index * 2 + 1;
-        node.computation = `keccak256(layer${prevLayer}[${leftIdx}] + layer${prevLayer}[${rightIdx}])`;
+        const fn = getHashAlgorithm() === "sha-256" ? "sha256" : "keccak256";
+        node.computation = `${fn}(layer${prevLayer}[${leftIdx}] + layer${prevLayer}[${rightIdx}])`;
       }
 
       return node;
@@ -131,7 +123,7 @@ function writeProofAndHash(
   const filePath = path.join(config.proofDir, fileName);
   const content = JSON.stringify(proofFile, null, 2);
   fs.writeFileSync(filePath, content, "utf-8");
-  const fileHash = keccak256(toUtf8Bytes(content));
+  const fileHash = hashUtf8(content);
   return { filePath, fileHash };
 }
 
@@ -195,7 +187,7 @@ export async function generateL2ProofFile(
     version: tsToken ? "1.1" : "1.0",
     type: "l2_anchor_proof",
     generated_at: new Date().toISOString(),
-    hash_algorithm: HASH_ALGORITHM,
+    hash_algorithm: getAlgorithmDescriptor(),
     anchor: {
       id: anchor.id,
       chain: anchor.chain,
@@ -206,7 +198,7 @@ export async function generateL2ProofFile(
     rfc3161_timestamp: tsToken ? buildTimestampBlock(tsToken) : null,
     tree: {
       config: {
-        hash_function: "keccak-256",
+        hash_function: getHashAlgorithm(),
         leaf_encoding: "raw-hash",
         padding_strategy: "duplicate-last",
         sort_leaves: false,
@@ -227,10 +219,10 @@ export async function generateL2ProofFile(
   const { filePath, fileHash } = writeProofAndHash(fileName, proofFile);
 
   const pfRes = await client.query(
-    `INSERT INTO proof_files (anchor_type, anchor_id, file_path, file_hash)
-     VALUES ('l2', $1, $2, $3)
+    `INSERT INTO proof_files (anchor_type, anchor_id, file_path, file_hash, hash_algorithm)
+     VALUES ('l2', $1, $2, $3, $4)
      RETURNING id`,
-    [anchorId, filePath, fileHash],
+    [anchorId, filePath, fileHash, getHashAlgorithm()],
   );
 
   return { filePath, fileHash, proofFileId: pfRes.rows[0].id };
@@ -315,7 +307,7 @@ export async function generateL1ProofFile(
     version: tsToken ? "1.1" : "1.0",
     type: "l1_anchor_proof",
     generated_at: new Date().toISOString(),
-    hash_algorithm: HASH_ALGORITHM,
+    hash_algorithm: getAlgorithmDescriptor(),
     anchor: {
       id: anchor.id,
       chain: anchor.chain,
@@ -326,7 +318,7 @@ export async function generateL1ProofFile(
     rfc3161_timestamp: tsToken ? buildTimestampBlock(tsToken) : null,
     tree: {
       config: {
-        hash_function: "keccak-256",
+        hash_function: getHashAlgorithm(),
         leaf_encoding: "raw-hash",
         padding_strategy: "duplicate-last",
         sort_leaves: false,
@@ -372,10 +364,10 @@ export async function generateL1ProofFile(
   const { filePath, fileHash } = writeProofAndHash(fileName, proofFile);
 
   const pfRes = await client.query(
-    `INSERT INTO proof_files (anchor_type, anchor_id, file_path, file_hash)
-     VALUES ('l1', $1, $2, $3)
+    `INSERT INTO proof_files (anchor_type, anchor_id, file_path, file_hash, hash_algorithm)
+     VALUES ('l1', $1, $2, $3, $4)
      RETURNING id`,
-    [anchorL1Id, filePath, fileHash],
+    [anchorL1Id, filePath, fileHash, getHashAlgorithm()],
   );
 
   return { filePath, fileHash, proofFileId: pfRes.rows[0].id };

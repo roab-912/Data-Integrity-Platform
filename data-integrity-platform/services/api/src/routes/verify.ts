@@ -4,6 +4,7 @@ import { keccak256, toUtf8Bytes, concat } from "ethers";
 import { deterministicStringify } from "../utils/hash";
 import { config } from "../config";
 import { AppError } from "../middleware/error";
+import { createHash } from "crypto";
 
 const router = Router();
 
@@ -111,7 +112,12 @@ const clientProofsSchema = z.object({
 
 // ── Helpers ──────────────────────────────────────────────────
 
-function hashPair(left: string, right: string): string {
+function hashPairWithAlgo(left: string, right: string, algo: "keccak-256" | "sha-256"): string {
+  if (algo === "sha-256") {
+    const leftBuf = Buffer.from(left.replace("0x", ""), "hex");
+    const rightBuf = Buffer.from(right.replace("0x", ""), "hex");
+    return "0x" + createHash("sha256").update(Buffer.concat([leftBuf, rightBuf])).digest("hex");
+  }
   return keccak256(concat([left, right]));
 }
 
@@ -122,8 +128,18 @@ function nextPowerOf2(n: number): number {
   return p;
 }
 
+function detectAlgoFromProof(proof: Record<string, unknown>): "keccak-256" | "sha-256" {
+  const hashAlgo = proof.hash_algorithm as { data_hash?: string } | undefined;
+  if (hashAlgo?.data_hash?.includes("sha256")) return "sha-256";
+
+  const tree = proof.tree as { config?: { hash_function?: string } } | undefined;
+  if (tree?.config?.hash_function === "sha-256") return "sha-256";
+
+  return "keccak-256";
+}
+
 /** Rebuild a Merkle root from an ordered list of leaf hashes using duplicate-last padding. */
-function rebuildMerkleRoot(leaves: string[]): string {
+function rebuildMerkleRoot(leaves: string[], algo: "keccak-256" | "sha-256"): string {
   if (leaves.length === 0) throw new Error("No leaves");
 
   const paddedSize = nextPowerOf2(leaves.length);
@@ -137,7 +153,7 @@ function rebuildMerkleRoot(leaves: string[]): string {
   while (layer.length > 1) {
     const next: string[] = [];
     for (let i = 0; i < layer.length; i += 2) {
-      next.push(hashPair(layer[i], layer[i + 1]));
+      next.push(hashPairWithAlgo(layer[i], layer[i + 1], algo));
     }
     layer = next;
   }
@@ -148,21 +164,26 @@ function rebuildMerkleRoot(leaves: string[]): string {
 function rebuildRootFromProof(
   leaf: string,
   siblings: Array<{ hash: string; position: "left" | "right" }>,
+  algo: "keccak-256" | "sha-256",
 ): string {
   let current = leaf;
   for (const sibling of siblings) {
     if (sibling.position === "right") {
-      current = hashPair(current, sibling.hash);
+      current = hashPairWithAlgo(current, sibling.hash, algo);
     } else {
-      current = hashPair(sibling.hash, current);
+      current = hashPairWithAlgo(sibling.hash, current, algo);
     }
   }
   return current;
 }
 
-function recalculateDataHash(entryId: string, payload: unknown): string {
+function recalculateDataHash(entryId: string, payload: unknown, algo: "keccak-256" | "sha-256"): string {
   const canonical = deterministicStringify(payload);
-  return keccak256(toUtf8Bytes(entryId + canonical));
+  const input = entryId + canonical;
+  if (algo === "sha-256") {
+    return "0x" + createHash("sha256").update(input, "utf-8").digest("hex");
+  }
+  return keccak256(toUtf8Bytes(input));
 }
 
 interface EntryError {
@@ -323,6 +344,7 @@ function verifySteps(
   entryLabel: string,
   layer: "l2" | "l1",
   result: VerificationResult,
+  algo: "keccak-256" | "sha-256",
 ): void {
   if (steps.length === 0) return;
 
@@ -375,7 +397,7 @@ function verifySteps(
     // Recompute the hash and verify the claimed result
     const left = step.sibling_position === "right" ? step.current_hash : step.sibling_hash;
     const right = step.sibling_position === "right" ? step.sibling_hash : step.current_hash;
-    const recomputed = hashPair(left, right);
+    const recomputed = hashPairWithAlgo(left, right, algo);
 
     if (recomputed !== step.result) {
       result.valid = false;
@@ -426,10 +448,11 @@ function verifySingleEntryProof(
   proofIndex: number,
   result: VerificationResult,
 ): void {
+  const algo = detectAlgoFromProof(singleProof as unknown as Record<string, unknown>);
   const entryLabel = `${singleProof.entry.entry_id} (proof index ${proofIndex})`;
 
   // Step 1: Recalculate data_hash from payload
-  const recalculated = recalculateDataHash(singleProof.entry.entry_id, singleProof.entry.payload);
+  const recalculated = recalculateDataHash(singleProof.entry.entry_id, singleProof.entry.payload, algo);
   if (recalculated !== singleProof.entry.data_hash) {
     result.valid = false;
     result.integrity_errors.push({
@@ -446,7 +469,7 @@ function verifySingleEntryProof(
 
   // Step 2: Verify L2 Merkle proof
   const expectedL2Root = singleProof.l2.anchor.merkle_root;
-  const computedL2Root = rebuildRootFromProof(singleProof.entry.data_hash, singleProof.l2.merkle_proof.siblings);
+  const computedL2Root = rebuildRootFromProof(singleProof.entry.data_hash, singleProof.l2.merkle_proof.siblings, algo);
   if (computedL2Root !== expectedL2Root) {
     result.valid = false;
     result.l2_verified = false;
@@ -470,6 +493,7 @@ function verifySingleEntryProof(
       entryLabel,
       "l2",
       result,
+      algo,
     );
   }
 
@@ -505,7 +529,7 @@ function verifySingleEntryProof(
       });
     }
 
-    const computedL1Root = rebuildRootFromProof(l2MerkleRoot, singleProof.l1.merkle_proof.siblings);
+    const computedL1Root = rebuildRootFromProof(l2MerkleRoot, singleProof.l1.merkle_proof.siblings, algo);
     if (computedL1Root !== expectedL1Root) {
       result.valid = false;
       result.integrity_errors.push({
@@ -528,6 +552,7 @@ function verifySingleEntryProof(
         entryLabel,
         "l1",
         result,
+        algo,
       );
     }
 
@@ -635,13 +660,14 @@ router.post(
         const result = newResult();
         result.l2_verified = false;
 
+        const algo = detectAlgoFromProof(proof as unknown as Record<string, unknown>);
         const expectedRoot = proof.anchor.merkle_root;
 
         for (let i = 0; i < proof.entries.length; i++) {
           const entry = proof.entries[i];
 
           // Step 1: Recalculate data_hash from payload
-          const recalculated = recalculateDataHash(entry.entry_id, entry.payload);
+          const recalculated = recalculateDataHash(entry.entry_id, entry.payload, algo);
           if (recalculated !== entry.data_hash) {
             result.valid = false;
             result.integrity_errors.push({
@@ -658,7 +684,7 @@ router.post(
           }
 
           // Step 2: Verify Merkle proof for this entry
-          const computedRoot = rebuildRootFromProof(entry.data_hash, entry.merkle_proof.siblings);
+          const computedRoot = rebuildRootFromProof(entry.data_hash, entry.merkle_proof.siblings, algo);
           if (computedRoot !== expectedRoot) {
             result.valid = false;
             result.integrity_errors.push({
@@ -693,6 +719,7 @@ router.post(
         const result = newResult();
         result.l1_verified = false;
 
+        const algo = detectAlgoFromProof(proof as unknown as Record<string, unknown>);
         const expectedL1Root = proof.anchor.merkle_root;
 
         for (let i = 0; i < proof.l2_anchors.length; i++) {
@@ -703,7 +730,7 @@ router.post(
 
           for (let j = 0; j < l2Anchor.entries.length; j++) {
             const entry = l2Anchor.entries[j];
-            const recalculated = recalculateDataHash(entry.entry_id, entry.payload);
+            const recalculated = recalculateDataHash(entry.entry_id, entry.payload, algo);
 
             if (recalculated !== entry.data_hash) {
               result.valid = false;
@@ -728,7 +755,7 @@ router.post(
           // Sort entries by leaf_index to ensure correct order
           entryLeaves.sort((a, b) => a.index - b.index);
           const orderedHashes = entryLeaves.map((e) => e.hash);
-          const rebuiltL2Root = rebuildMerkleRoot(orderedHashes);
+          const rebuiltL2Root = rebuildMerkleRoot(orderedHashes, algo);
 
           if (rebuiltL2Root !== l2Anchor.merkle_root) {
             result.valid = false;
@@ -749,6 +776,7 @@ router.post(
           const computedL1Root = rebuildRootFromProof(
             l2Anchor.merkle_root,
             l2Anchor.merkle_proof.siblings,
+            algo,
           );
           if (computedL1Root !== expectedL1Root) {
             result.valid = false;

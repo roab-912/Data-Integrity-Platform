@@ -1,6 +1,6 @@
 # P0-2 : Support SHA-256 en plus de keccak-256
 
-**Statut :** a implementer
+**Statut :** done
 **Depend de :** P0-1 (RFC 3161) — done
 
 ## Contexte

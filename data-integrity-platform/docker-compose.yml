@@ -27,6 +27,7 @@ services:
       PORT: "3000"
       NODE_ENV: development
       ANCHORING_URL: http://anchoring:3001
+      HASH_ALGORITHM: ${HASH_ALGORITHM:-keccak-256}
     ports:
       - "3000:3000"
     depends_on:
@@ -47,10 +48,21 @@ services:
     environment:
       DATABASE_URL: postgresql://integrity:integrity@db:5432/integrity
       PORT: "3001"
+      HASH_ALGORITHM: ${HASH_ALGORITHM:-keccak-256}
       L2_RPC_URL: ${L2_RPC_URL:-}
       L2_PRIVATE_KEY: ${L2_PRIVATE_KEY:-}
+      L2_CHAIN: ${L2_CHAIN:-ethereum sepolia}
+      L2_CHAIN_ID: ${L2_CHAIN_ID:-11155111}
+      L2_CONTRACT_ADDRESS: ${L2_CONTRACT_ADDRESS:-}
+      L2_CRON_ENABLED: ${L2_CRON_ENABLED:-true}
+      L2_CRON_SCHEDULE: ${L2_CRON_SCHEDULE:-0 * * * *}
       L1_RPC_URL: ${L1_RPC_URL:-}
       L1_PRIVATE_KEY: ${L1_PRIVATE_KEY:-}
+      L1_CHAIN: ${L1_CHAIN:-ethereum sepolia}
+      L1_CHAIN_ID: ${L1_CHAIN_ID:-11155111}
+      L1_CONTRACT_ADDRESS: ${L1_CONTRACT_ADDRESS:-}
+      L1_CRON_ENABLED: ${L1_CRON_ENABLED:-true}
+      L1_CRON_SCHEDULE: ${L1_CRON_SCHEDULE:-0 3 * * *}
       BLOCKCHAIN_PROCESSOR_INTERVAL: ${BLOCKCHAIN_PROCESSOR_INTERVAL:-30000}
       BLOCKCHAIN_TX_TIMEOUT: ${BLOCKCHAIN_TX_TIMEOUT:-600000}
       TSA_ENABLED: ${TSA_ENABLED:-true}

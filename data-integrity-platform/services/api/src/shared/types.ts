@@ -1,5 +1,5 @@
 export interface MerkleTreeConfig {
-  hashFunction: "keccak-256";
+  hashFunction: "keccak-256" | "sha-256";
   leafEncoding: "raw-hash";
   paddingStrategy: "duplicate-last";
   sortLeaves: false;

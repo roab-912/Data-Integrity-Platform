@@ -1,14 +1,10 @@
-import { keccak256, concat } from "ethers";
+import { hashPair, getHashAlgorithm } from "../shared/hash";
 import type {
   MerkleTreeConfig,
   MerkleTreeResult,
   MerkleProof,
   MerkleSibling,
 } from "../shared/types";
-
-function hashPair(left: string, right: string): string {
-  return keccak256(concat([left, right]));
-}
 
 function nextPowerOf2(n: number): number {
   if (n <= 1) return 1;
@@ -19,7 +15,7 @@ function nextPowerOf2(n: number): number {
 
 export class MerkleTree {
   private readonly config: MerkleTreeConfig = {
-    hashFunction: "keccak-256",
+    hashFunction: getHashAlgorithm(),
     leafEncoding: "raw-hash",
     paddingStrategy: "duplicate-last",
     sortLeaves: false,

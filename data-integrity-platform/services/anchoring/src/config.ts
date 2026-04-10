@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { setHashAlgorithm, type SupportedHashAlgorithm } from "./shared/hash";
 
 interface CronJob {
   enabled: boolean;
@@ -27,6 +28,7 @@ interface TimestampFileConfig {
 }
 
 interface AnchoringFileConfig {
+  hash_algorithm?: string;
   timestamp?: TimestampFileConfig;
   l2: LayerFileConfig;
   l1: LayerFileConfig;
@@ -62,6 +64,9 @@ function loadFileConfig(): AnchoringFileConfig {
 function buildConfig() {
   const file = loadFileConfig();
 
+  const hashAlgo = (process.env.HASH_ALGORITHM || file.hash_algorithm || "keccak-256") as SupportedHashAlgorithm;
+  setHashAlgorithm(hashAlgo);
+
   const tsaDefaults = file.timestamp || {
     enabled: true,
     tsa_url: "https://freetsa.org/tsr",
@@ -71,6 +76,7 @@ function buildConfig() {
   };
 
   return {
+    hashAlgorithm: hashAlgo,
     port: parseInt(process.env.PORT || "3001", 10),
     databaseUrl:
       process.env.DATABASE_URL ||
@@ -88,18 +94,38 @@ function buildConfig() {
     } as TimestampConfig,
 
     l2: {
-      cron: file.l2.cron,
+      cron: {
+        enabled: process.env.L2_CRON_ENABLED !== undefined
+          ? process.env.L2_CRON_ENABLED === "true"
+          : file.l2.cron.enabled,
+        schedule: process.env.L2_CRON_SCHEDULE || file.l2.cron.schedule,
+        comment: file.l2.cron.comment,
+      },
       blockchain: {
-        ...file.l2.blockchain,
+        chain: process.env.L2_CHAIN || file.l2.blockchain.chain,
+        chain_id: process.env.L2_CHAIN_ID
+          ? parseInt(process.env.L2_CHAIN_ID, 10)
+          : file.l2.blockchain.chain_id,
+        contract_address: process.env.L2_CONTRACT_ADDRESS || file.l2.blockchain.contract_address,
         rpc_url: process.env.L2_RPC_URL || "",
         private_key: process.env.L2_PRIVATE_KEY || "",
       },
     } as LayerConfig,
 
     l1: {
-      cron: file.l1.cron,
+      cron: {
+        enabled: process.env.L1_CRON_ENABLED !== undefined
+          ? process.env.L1_CRON_ENABLED === "true"
+          : file.l1.cron.enabled,
+        schedule: process.env.L1_CRON_SCHEDULE || file.l1.cron.schedule,
+        comment: file.l1.cron.comment,
+      },
       blockchain: {
-        ...file.l1.blockchain,
+        chain: process.env.L1_CHAIN || file.l1.blockchain.chain,
+        chain_id: process.env.L1_CHAIN_ID
+          ? parseInt(process.env.L1_CHAIN_ID, 10)
+          : file.l1.blockchain.chain_id,
+        contract_address: process.env.L1_CONTRACT_ADDRESS || file.l1.blockchain.contract_address,
         rpc_url: process.env.L1_RPC_URL || "",
         private_key: process.env.L1_PRIVATE_KEY || "",
       },

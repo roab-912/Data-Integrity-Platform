@@ -1,12 +1,12 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
-import { keccak256, concat } from "ethers";
+import { hashPair, getAlgorithmDescriptor, getHashAlgorithm } from "../shared/hash";
 import { createEntry, getEntryById, listEntries } from "../services/entry.service";
 import { getEntryL2ProofData, getEntryL1ProofData } from "../services/anchor.service";
 import { AppError } from "../middleware/error";
 import { isValidUUID } from "../utils/validation";
 import { config } from "../config";
-import type { VerificationStep, SingleEntryProof, HashAlgorithm } from "../shared/types";
+import type { VerificationStep, SingleEntryProof } from "../shared/types";
 
 interface TimestampBlock {
   tsa_url: string;
@@ -43,12 +43,6 @@ async function fetchTimestamp(layer: "l2" | "l1", anchorId: string): Promise<Tim
     return null;
   }
 }
-
-const HASH_ALGORITHM: HashAlgorithm = {
-  data_hash: "keccak256(UTF8(entry_id + deterministicStringify(payload)))",
-  deterministicStringify: "JSON.stringify with recursive alphabetical key sorting",
-  tree_nodes: "keccak256(concat(left_bytes, right_bytes))",
-};
 
 const router = Router();
 
@@ -184,7 +178,7 @@ router.get(
           version: l2Timestamp ? "1.1" : "1.0",
           type: "single_entry_proof",
           generated_at: new Date().toISOString(),
-          hash_algorithm: HASH_ALGORITHM,
+          hash_algorithm: getAlgorithmDescriptor(),
           l2: {
             anchor: {
               id: l2AnchorId,
@@ -196,7 +190,7 @@ router.get(
             rfc3161_timestamp: l2Timestamp,
             tree: {
               config: {
-                hash_function: "keccak-256",
+                hash_function: getHashAlgorithm(),
                 leaf_encoding: "raw-hash",
                 padding_strategy: "duplicate-last",
                 sort_leaves: false,
@@ -220,7 +214,7 @@ router.get(
           },
           verification: {
             instructions:
-              "Pour vérifier : 1) hash le payload avec keccak-256 pour obtenir data_hash. 2) Remonte l'arbre L2 en appliquant les siblings. 3) Si ancré L1, remonte l'arbre L1 avec la merkle_root L2 comme feuille.",
+              `Pour vérifier : 1) hash le payload avec ${getHashAlgorithm()} pour obtenir data_hash. 2) Remonte l'arbre L2 en appliquant les siblings. 3) Si ancré L1, remonte l'arbre L1 avec la merkle_root L2 comme feuille.`,
             expected_l2_root: l2Data.anchor.merkle_root as string,
             expected_l1_root: null,
           },
@@ -258,7 +252,7 @@ router.get(
               rfc3161_timestamp: l1Timestamp,
               tree: {
                 config: {
-                  hash_function: "keccak-256",
+                  hash_function: getHashAlgorithm(),
                   leaf_encoding: "raw-hash",
                   padding_strategy: "duplicate-last",
                   sort_leaves: false,
@@ -330,13 +324,14 @@ function buildVerificationSteps(
     const s = siblings[i];
     const left = s.position === "right" ? current : s.hash;
     const right = s.position === "right" ? s.hash : current;
-    const result = keccak256(concat([left, right]));
+    const result = hashPair(left, right);
+    const fn = getHashAlgorithm() === "sha-256" ? "sha256" : "keccak256";
     steps.push({
       step: i,
       current_hash: current,
       sibling_hash: s.hash,
       sibling_position: s.position,
-      computation: `keccak256(${left} + ${right})`,
+      computation: `${fn}(${left} + ${right})`,
       result,
     });
     current = result;
@@ -390,7 +385,7 @@ router.get(
         version: l2Timestamp ? "1.1" : "1.0",
         type: "single_entry_proof",
         generated_at: new Date().toISOString(),
-        hash_algorithm: HASH_ALGORITHM,
+        hash_algorithm: getAlgorithmDescriptor(),
         l2: {
           anchor: {
             id: l2AnchorId,
@@ -402,7 +397,7 @@ router.get(
           rfc3161_timestamp: l2Timestamp,
           tree: {
             config: {
-              hash_function: "keccak-256",
+              hash_function: getHashAlgorithm(),
               leaf_encoding: "raw-hash",
               padding_strategy: "duplicate-last",
               sort_leaves: false,
@@ -426,7 +421,7 @@ router.get(
         },
         verification: {
           instructions:
-            "Pour vérifier : 1) hash le payload avec keccak-256 pour obtenir data_hash. 2) Remonte l'arbre L2 en appliquant les siblings. 3) Si ancré L1, remonte l'arbre L1 avec la merkle_root L2 comme feuille.",
+            `Pour vérifier : 1) hash le payload avec ${getHashAlgorithm()} pour obtenir data_hash. 2) Remonte l'arbre L2 en appliquant les siblings. 3) Si ancré L1, remonte l'arbre L1 avec la merkle_root L2 comme feuille.`,
           expected_l2_root: l2Data.anchor.merkle_root as string,
           expected_l1_root: null,
         },
@@ -468,7 +463,7 @@ router.get(
             rfc3161_timestamp: l1Timestamp,
             tree: {
               config: {
-                hash_function: "keccak-256",
+                hash_function: getHashAlgorithm(),
                 leaf_encoding: "raw-hash",
                 padding_strategy: "duplicate-last",
                 sort_leaves: false,

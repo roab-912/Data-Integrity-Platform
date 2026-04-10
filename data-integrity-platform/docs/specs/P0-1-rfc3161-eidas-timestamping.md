@@ -1,5 +1,7 @@
 # P0-1 : Horodatage qualifie RFC 3161 (eIDAS)
 
+**Statut :** done
+
 ## Contexte
 
 Actuellement, les ancrages L2/L1 s'appuient uniquement sur le timestamp de la base de donnees (`anchored_at`) et sur le `block.timestamp` de la blockchain. Ces timestamps n'ont pas de valeur juridique reconnue au sens du reglement eIDAS (UE 910/2014).
