@@ -88,6 +88,11 @@ router.post(
         );
       }
 
+      // Non-admin clients can only create entries for their own client_id
+      if (!req.isAdmin && parsed.data.client_id !== req.clientId) {
+        throw new AppError(403, "You can only create entries for your own client_id");
+      }
+
       const entry = await createEntry(parsed.data.client_id, parsed.data.payload, parsed.data.tags);
       res.status(201).json({ data: entry });
     } catch (err) {
@@ -108,7 +113,11 @@ router.get(
         );
       }
 
-      const result = await listEntries(parsed.data);
+      const filters = parsed.data;
+      if (!req.isAdmin) {
+        filters.client_id = req.clientId!;
+      }
+      const result = await listEntries(filters);
       res.json({ data: result });
     } catch (err) {
       next(err);
@@ -124,6 +133,10 @@ router.get(
       const clientId = req.params.client_id as string;
       if (!clientId || clientId.trim().length === 0) {
         throw new AppError(400, "client_id is required");
+      }
+
+      if (!req.isAdmin && clientId !== req.clientId) {
+        throw new AppError(403, "Access denied");
       }
 
       // Parse optional tag filters
@@ -307,6 +320,10 @@ router.get(
         throw new AppError(404, "Entry not found");
       }
 
+      if (!req.isAdmin && entry.client_id !== req.clientId) {
+        throw new AppError(403, "Access denied");
+      }
+
       res.json({ data: entry });
     } catch (err) {
       next(err);
@@ -351,6 +368,10 @@ router.get(
 
       const entry = await getEntryById(id);
       if (!entry) throw new AppError(404, "Entry not found");
+
+      if (!req.isAdmin && entry.client_id !== req.clientId) {
+        throw new AppError(403, "Access denied");
+      }
 
       if (entry.status === "pending") {
         throw new AppError(
