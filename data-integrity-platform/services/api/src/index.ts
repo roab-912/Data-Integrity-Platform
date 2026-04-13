@@ -9,6 +9,8 @@ import verifyRouter from "./routes/verify";
 import documentationRouter from "./routes/documentation";
 import { errorHandler } from "./middleware/error";
 import { openApiDocument } from "./openapi";
+import { authMiddleware } from "./middleware/auth";
+import apiKeysRouter from "./routes/api-keys";
 
 const app = express();
 
@@ -30,10 +32,14 @@ app.get("/health", async (_req, res) => {
   }
 });
 
+// Auth middleware for all API routes
+app.use("/api/v1", authMiddleware);
+
 // Routes
 app.use("/api/v1/entries", entriesRouter);
 app.use("/api/v1/anchors", anchorsRouter);
 app.use("/api/v1/verify", verifyRouter);
+app.use("/api/v1/api-keys", apiKeysRouter);
 
 // Error handler
 app.use(errorHandler);
