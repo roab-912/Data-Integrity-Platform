@@ -20,7 +20,11 @@
       "Bash(git checkout:*)",
       "Bash(cp data-integrity-platform/shared/types.ts data-integrity-platform/services/anchoring/src/shared/types.ts)",
       "Bash(cp data-integrity-platform/shared/types.ts data-integrity-platform/services/api/src/shared/types.ts)",
-      "Bash(npx tsx:*)"
+      "Bash(npx tsx:*)",
+      "Bash(npm run:*)",
+      "Bash(docker compose:*)",
+      "Bash(python3 -c \"import secrets; print\\(secrets.token_urlsafe\\(48\\)\\)\")",
+      "Bash(node -e \"const crypto = require\\('crypto'\\); console.log\\(crypto.randomBytes\\(48\\).toString\\('base64url'\\)\\)\")"
     ]
   }
 }

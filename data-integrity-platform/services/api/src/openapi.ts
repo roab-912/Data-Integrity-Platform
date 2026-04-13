@@ -7,7 +7,7 @@ const entrySchema: OpenAPIV3.SchemaObject = {
   required: ["id", "client_id", "payload", "data_hash", "sequence_number", "created_at", "status"],
   properties: {
     id: { type: "string", format: "uuid", description: "Identifiant unique de l'ecriture (UUID v4, genere automatiquement)." },
-    client_id: { type: "string", description: "Identifiant du client ayant soumis l'ecriture. Utilise pour filtrer et regrouper les ecritures.", example: "client-abc" },
+    client_id: { type: "string", description: "Identifiant du client ayant soumis l'ecriture. Utilise pour filtrer et regrouper les ecritures.", example: "acme-corp" },
     payload: { type: "object", description: "Donnees JSON arbitraires soumises par le client. Ce contenu est hashe en keccak-256 ou sha-256 (configurable) pour produire data_hash.", example: { document: "facture-001", amount: 1500 } },
     data_hash: { type: "string", description: "Hash de l'entry_id concatene au payload (stringify deterministe avec tri des cles). Algorithme configurable : keccak-256 (defaut) ou sha-256. Format : 0x suivi de 64 caracteres hexadecimaux.", example: "0xabc123def456789abc123def456789abc123def456789abc123def456789abcdef" },
     sequence_number: { type: "integer", description: "Numero de sequence global, auto-incremente. Utilise pour la pagination par curseur et garantir l'ordre d'insertion.", example: 1 },
@@ -594,12 +594,30 @@ export const openApiDocument: OpenAPIV3.Document = {
       "qu'une ecriture fait partie d'un ancrage sans acceder a la base de donnees.",
   },
   servers: [{ url: "http://localhost:3000", description: "Developpement local" }],
+  components: {
+    securitySchemes: {
+      ApiKeyAuth: {
+        type: "apiKey",
+        in: "header",
+        name: "X-API-Key",
+        description:
+          "Cle API transmise via le header X-API-Key. " +
+          "Cle admin (variable d'environnement ADMIN_API_KEY) : acces total, peut creer des cles clients. " +
+          "Cle client (creee via POST /api/v1/api-keys) : acces restreint aux ecritures du client.",
+      },
+    },
+    schemas: {
+      Error: errorResponse,
+    },
+  },
+  security: [{ ApiKeyAuth: [] }],
   paths: {
     "/health": {
       get: {
         tags: ["System"],
         summary: "Verification de l'etat du service",
-        description: "Retourne l'etat du service API et de la connexion a la base de donnees.",
+        description: "Retourne l'etat du service API et de la connexion a la base de donnees. Route publique, aucune cle API requise.",
+        security: [],
         responses: {
           "200": {
             description: "Service operationnel.",
@@ -647,7 +665,7 @@ export const openApiDocument: OpenAPIV3.Document = {
                     type: "string",
                     minLength: 1,
                     description: "Identifiant du client. Chaine non vide, utilisee pour filtrer les ecritures par source.",
-                    example: "client-abc",
+                    example: "acme-corp",
                   },
                   payload: {
                     type: "object",
@@ -676,6 +694,8 @@ export const openApiDocument: OpenAPIV3.Document = {
             description: "Erreur de validation : client_id manquant, payload invalide.",
             content: { "application/json": { schema: errorResponse } },
           },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Le client_id du body ne correspond pas a celui de la cle API.", content: { "application/json": { schema: errorResponse } } },
         },
       },
       get: {
@@ -700,7 +720,7 @@ export const openApiDocument: OpenAPIV3.Document = {
             in: "query",
             schema: { type: "string" },
             description: "Filtrer par tags (separes par des virgules). Ex: `financier,administratif`. Combine avec tags_mode.",
-            example: "financier,administratif",
+            example: "financier,urgent",
           },
           {
             name: "tags_mode",
@@ -743,21 +763,7 @@ export const openApiDocument: OpenAPIV3.Document = {
               },
             },
           },
-        },
-      },
-    },
-    "/api/v1/entries/{id}": {
-      get: {
-        tags: ["Entries"],
-        summary: "Recuperer une ecriture par ID",
-        description: "Retourne les details complets d'une ecriture, incluant son statut d'ancrage et les references aux ancrages L2.",
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ecriture." },
-        ],
-        responses: {
-          "200": { description: "Ecriture trouvee.", content: { "application/json": { schema: { type: "object", properties: { data: entrySchema } } } } },
-          "400": { description: "Format d'ID invalide (doit etre un UUID).", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "Ecriture non trouvee.", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
@@ -781,6 +787,8 @@ export const openApiDocument: OpenAPIV3.Document = {
             content: { "application/json": { schema: { type: "object", properties: { data: singleEntryProofSchema } } } },
           },
           "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces refuse : l'ecriture appartient a un autre client.", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "Ecriture ou preuve non trouvee.", content: { "application/json": { schema: errorResponse } } },
           "409": { description: "Ecriture pas encore ancree (statut pending).", content: { "application/json": { schema: errorResponse } } },
         },
@@ -837,7 +845,68 @@ export const openApiDocument: OpenAPIV3.Document = {
             },
           },
           "400": { description: "client_id manquant ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces refuse : le client_id demande ne correspond pas a celui de la cle API.", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "Aucune ecriture ancree trouvee pour ce client.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    // ── API Keys ───────────────────────────────────────────────
+    "/api/v1/api-keys": {
+      post: {
+        tags: ["API Keys"],
+        summary: "Creer une cle API pour un client",
+        description:
+          "Cree une nouvelle cle API associee a un client_id. Reservee a la cle admin.\n\n" +
+          "La cle generee est retournee en clair une seule fois dans la reponse. " +
+          "Elle est stockee sous forme de hash SHA-256 et ne peut pas etre recuperee ulterieurement.\n\n" +
+          "Format de la cle : `dip_<uuid-v4>`.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["client_id"],
+                properties: {
+                  client_id: {
+                    type: "string",
+                    minLength: 1,
+                    maxLength: 255,
+                    description: "Identifiant unique du client pour lequel creer la cle.",
+                    example: "acme-corp",
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Cle API creee avec succes. La cle en clair n'est retournee qu'une seule fois.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      required: ["client_id", "api_key"],
+                      properties: {
+                        client_id: { type: "string", description: "Identifiant du client.", example: "acme-corp" },
+                        api_key: { type: "string", description: "Cle API generee (format dip_<uuid>). A conserver precieusement, non recuperable.", example: "dip_550e8400-e29b-41d4-a716-446655440000" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "client_id manquant ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Seule la cle admin peut creer des cles API.", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "Une cle API existe deja pour ce client_id.", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
@@ -854,75 +923,13 @@ export const openApiDocument: OpenAPIV3.Document = {
         responses: {
           "201": { description: "Ancrage L2 effectue avec succes.", content: { "application/json": { schema: anchoredResponseSchema } } },
           "200": { description: "Aucune ecriture pending a ancrer.", content: { "application/json": { schema: anchoredResponseSchema } } },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces reserve a l'admin.", content: { "application/json": { schema: errorResponse } } },
           "409": { description: "Un ancrage L2 est deja en cours.", content: { "application/json": { schema: errorResponse } } },
           "503": { description: "Service d'ancrage indisponible.", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
-    "/api/v1/anchors/l2": {
-      get: {
-        tags: ["Anchors L2"],
-        summary: "Lister les ancrages L2",
-        description: "Retourne la liste des ancrages L2 avec pagination par curseur (anchored_at). Chaque ancrage inclut le nombre d'ecritures.",
-        parameters: paginationParams,
-        responses: {
-          "200": {
-            description: "Liste paginee des ancrages L2.",
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  properties: {
-                    data: {
-                      type: "object",
-                      required: ["anchors", "next_cursor", "has_more"],
-                      properties: {
-                        anchors: { type: "array", items: anchorL2Schema, description: "Ancrages L2 de la page courante." },
-                        next_cursor: { type: "string", nullable: true, description: "Curseur pour la page suivante (anchored_at)." },
-                        has_more: { type: "boolean", description: "true s'il existe d'autres ancrages." },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-    "/api/v1/anchors/l2/{id}": {
-      get: {
-        tags: ["Anchors L2"],
-        summary: "Detail d'un ancrage L2",
-        description: "Retourne les details d'un ancrage L2, incluant la configuration de l'arbre et le nombre d'ecritures.",
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L2." }],
-        responses: {
-          "200": { description: "Ancrage L2 trouve.", content: { "application/json": { schema: { type: "object", properties: { data: anchorL2Schema } } } } },
-          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "Ancrage L2 non trouve.", content: { "application/json": { schema: errorResponse } } },
-        },
-      },
-    },
-    "/api/v1/anchors/l2/{id}/proof": {
-      get: {
-        tags: ["Proofs"],
-        summary: "Telecharger le fichier de preuve L2",
-        description:
-          "Telecharge le fichier de preuve JSON d'un ancrage L2. " +
-          "Contient toutes les ecritures du batch horaire avec leurs preuves Merkle individuelles, " +
-          "ainsi que la visualisation complete de l'arbre.\n\n" +
-          "L'integrite du fichier est verifiee via son hash (keccak-256 ou sha-256) avant envoi.",
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L2." }],
-        responses: {
-          "200": { description: "Fichier de preuve L2 JSON.", content: { "application/json": { schema: l2ProofFileSchema } } },
-          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
-          "403": { description: "Acces refuse : chemin du fichier en dehors du repertoire autorise.", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "Preuve non trouvee ou fichier manquant.", content: { "application/json": { schema: errorResponse } } },
-          "500": { description: "Verification d'integrite du fichier echouee.", content: { "application/json": { schema: errorResponse } } },
-        },
-      },
-    },
-
     // ── Anchors L1 ─────────────────────────────────────────────
     "/api/v1/anchors/l1/trigger": {
       post: {
@@ -935,74 +942,13 @@ export const openApiDocument: OpenAPIV3.Document = {
         responses: {
           "201": { description: "Ancrage L1 effectue avec succes.", content: { "application/json": { schema: anchoredResponseSchema } } },
           "200": { description: "Aucun ancrage L2 a ancrer en L1.", content: { "application/json": { schema: anchoredResponseSchema } } },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces reserve a l'admin.", content: { "application/json": { schema: errorResponse } } },
           "409": { description: "Un ancrage L1 est deja en cours.", content: { "application/json": { schema: errorResponse } } },
           "503": { description: "Service d'ancrage indisponible.", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
-    "/api/v1/anchors/l1": {
-      get: {
-        tags: ["Anchors L1"],
-        summary: "Lister les ancrages L1",
-        description: "Retourne la liste des ancrages L1 avec pagination par curseur (anchored_at). Chaque ancrage inclut le nombre d'ancrages L2.",
-        parameters: paginationParams,
-        responses: {
-          "200": {
-            description: "Liste paginee des ancrages L1.",
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  properties: {
-                    data: {
-                      type: "object",
-                      required: ["anchors", "next_cursor", "has_more"],
-                      properties: {
-                        anchors: { type: "array", items: anchorL1Schema, description: "Ancrages L1 de la page courante." },
-                        next_cursor: { type: "string", nullable: true, description: "Curseur pour la page suivante (anchored_at)." },
-                        has_more: { type: "boolean", description: "true s'il existe d'autres ancrages." },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-    "/api/v1/anchors/l1/{id}": {
-      get: {
-        tags: ["Anchors L1"],
-        summary: "Detail d'un ancrage L1",
-        description: "Retourne les details d'un ancrage L1, incluant la configuration de l'arbre et le nombre d'ancrages L2 inclus.",
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L1." }],
-        responses: {
-          "200": { description: "Ancrage L1 trouve.", content: { "application/json": { schema: { type: "object", properties: { data: anchorL1Schema } } } } },
-          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "Ancrage L1 non trouve.", content: { "application/json": { schema: errorResponse } } },
-        },
-      },
-    },
-    "/api/v1/anchors/l1/{id}/proof": {
-      get: {
-        tags: ["Proofs"],
-        summary: "Telecharger le fichier de preuve L1",
-        description:
-          "Telecharge le fichier de preuve JSON d'un ancrage L1. " +
-          "Contient tous les ancrages L2 du batch journalier avec leurs preuves Merkle vers la racine L1.\n\n" +
-          "L'integrite du fichier est verifiee via son hash (keccak-256 ou sha-256) avant envoi.",
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ancrage L1." }],
-        responses: {
-          "200": { description: "Fichier de preuve L1 JSON.", content: { "application/json": { schema: l1ProofFileSchema } } },
-          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
-          "403": { description: "Acces refuse : chemin du fichier en dehors du repertoire autorise.", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "Preuve non trouvee ou fichier manquant.", content: { "application/json": { schema: errorResponse } } },
-          "500": { description: "Verification d'integrite du fichier echouee.", content: { "application/json": { schema: errorResponse } } },
-        },
-      },
-    },
-
     // ── Blockchain ──────────────────────────────────────────
     "/api/v1/anchors/blockchain/status": {
       get: {
@@ -1038,6 +984,8 @@ export const openApiDocument: OpenAPIV3.Document = {
               },
             },
           },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces reserve a l'admin.", content: { "application/json": { schema: errorResponse } } },
           "503": { description: "Service d'ancrage indisponible.", content: { "application/json": { schema: errorResponse } } },
         },
       },
@@ -1077,6 +1025,8 @@ export const openApiDocument: OpenAPIV3.Document = {
             },
           },
           "400": { description: "Valeur de layer invalide.", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces reserve a l'admin.", content: { "application/json": { schema: errorResponse } } },
           "503": { description: "Service d'ancrage indisponible.", content: { "application/json": { schema: errorResponse } } },
         },
       },
@@ -1086,6 +1036,7 @@ export const openApiDocument: OpenAPIV3.Document = {
     "/api/v1/verify": {
       post: {
         tags: ["Verification"],
+        security: [],
         summary: "Verifier un fichier de preuve",
         description:
           "Verifie cryptographiquement un fichier de preuve. Quatre formats acceptes :\n\n" +

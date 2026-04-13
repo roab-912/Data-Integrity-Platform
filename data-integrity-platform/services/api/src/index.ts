@@ -32,13 +32,15 @@ app.get("/health", async (_req, res) => {
   }
 });
 
-// Auth middleware for all API routes
+// Public API routes (no auth required)
+app.use("/api/v1/verify", express.json({ limit: "50mb" }), verifyRouter);
+
+// Auth middleware for protected API routes
 app.use("/api/v1", authMiddleware);
 
-// Routes
+// Protected routes
 app.use("/api/v1/entries", entriesRouter);
 app.use("/api/v1/anchors", anchorsRouter);
-app.use("/api/v1/verify", verifyRouter);
 app.use("/api/v1/api-keys", apiKeysRouter);
 
 // Error handler

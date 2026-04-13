@@ -1,9 +1,23 @@
 /* Minimal OpenAPI 3.0 type definitions — just enough for our spec */
 export namespace OpenAPIV3 {
+  export interface SecuritySchemeObject {
+    type: "apiKey" | "http" | "oauth2" | "openIdConnect";
+    in?: "header" | "query" | "cookie";
+    name?: string;
+    description?: string;
+  }
+
+  export interface ComponentsObject {
+    securitySchemes?: Record<string, SecuritySchemeObject>;
+    schemas?: Record<string, SchemaObject>;
+  }
+
   export interface Document {
     openapi: string;
     info: { title: string; version: string; description?: string };
     servers?: { url: string; description?: string }[];
+    components?: ComponentsObject;
+    security?: Record<string, string[]>[];
     paths: Record<string, PathItemObject>;
   }
 
@@ -19,6 +33,7 @@ export namespace OpenAPIV3 {
     tags?: string[];
     summary?: string;
     description?: string;
+    security?: Record<string, string[]>[];
     parameters?: ParameterObject[];
     requestBody?: RequestBodyObject;
     responses: Record<string, ResponseObject>;

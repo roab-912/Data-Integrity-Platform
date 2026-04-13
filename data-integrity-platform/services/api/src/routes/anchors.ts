@@ -16,6 +16,14 @@ import { isValidUUID } from "../utils/validation";
 
 const router = Router();
 
+// All anchor routes require admin access
+router.use((req: Request, _res: Response, next: NextFunction) => {
+  if (!req.isAdmin) {
+    return next(new AppError(403, "Admin access required"));
+  }
+  next();
+});
+
 /** Proof storage base directory (resolved once at startup). */
 const PROOF_BASE_DIR = path.resolve(process.env.PROOF_DIR || "/data/proofs");
 
