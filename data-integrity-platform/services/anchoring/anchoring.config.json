@@ -10,7 +10,7 @@
   "l2": {
     "cron": {
       "enabled": true,
-      "schedule": "0 * * * *",
+      "schedule": "15 * * * *",
       "comment": "Toutes les heures"
     },
     "blockchain": {
@@ -22,8 +22,8 @@
   "l1": {
     "cron": {
       "enabled": true,
-      "schedule": "0 3 * * *",
-      "comment": "Tous les jours à 3h du matin"
+      "schedule": "0 0 * * *",
+      "comment": "Tous les jours à 00h00"
     },
     "blockchain": {
       "chain": "ethereum sepolia",
