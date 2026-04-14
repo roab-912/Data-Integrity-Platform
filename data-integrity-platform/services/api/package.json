@@ -13,12 +13,14 @@
     "ethers": "^6.13.0",
     "express": "^4.21.0",
     "helmet": "^8.1.0",
+    "multer": "^2.1.1",
     "pg": "^8.13.0",
     "swagger-ui-express": "^5.0.1",
     "zod": "^3.23.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
+    "@types/multer": "^2.1.0",
     "@types/node": "^20.14.0",
     "@types/pg": "^8.11.0",
     "@types/swagger-ui-express": "^4.1.8",
