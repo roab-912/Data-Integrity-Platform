@@ -11,6 +11,7 @@ import { errorHandler } from "./middleware/error";
 import { openApiDocument } from "./openapi";
 import { authMiddleware } from "./middleware/auth";
 import apiKeysRouter from "./routes/api-keys";
+import proofsRouter from "./routes/proofs";
 
 const app = express();
 
@@ -42,6 +43,7 @@ app.use("/api/v1", authMiddleware);
 app.use("/api/v1/entries", entriesRouter);
 app.use("/api/v1/anchors", anchorsRouter);
 app.use("/api/v1/api-keys", apiKeysRouter);
+app.use("/api/v1/proofs", proofsRouter);
 
 // Error handler
 app.use(errorHandler);
