@@ -56,17 +56,28 @@ export namespace OpenAPIV3 {
   export interface ResponseObject {
     description: string;
     content?: Record<string, MediaTypeObject>;
+    headers?: Record<string, HeaderObject>;
+  }
+
+  export interface HeaderObject {
+    schema: SchemaObject;
+    description?: string;
   }
 
   export interface MediaTypeObject {
     schema: SchemaObject;
   }
 
+  export interface ReferenceObject {
+    $ref: string;
+    description?: string;
+  }
+
   export interface SchemaObject {
     type?: string;
     format?: string;
-    properties?: Record<string, SchemaObject>;
-    items?: SchemaObject;
+    properties?: Record<string, SchemaObject | ReferenceObject>;
+    items?: SchemaObject | ReferenceObject;
     required?: string[];
     enum?: string[];
     example?: unknown;
@@ -79,5 +90,6 @@ export namespace OpenAPIV3 {
     default?: unknown;
     description?: string;
     additionalProperties?: boolean | SchemaObject;
+    $ref?: string;
   }
 }

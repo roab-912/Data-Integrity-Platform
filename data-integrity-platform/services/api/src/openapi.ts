@@ -608,6 +608,22 @@ export const openApiDocument: OpenAPIV3.Document = {
     },
     schemas: {
       Error: errorResponse,
+      ProofJob: {
+        type: "object",
+        properties: {
+          job_id: { type: "string", format: "uuid", description: "Identifiant unique du job." },
+          status: { type: "string", enum: ["pending", "generating", "ready", "failed"], description: "Statut du job de generation." },
+          client_id: { type: "string", description: "Identifiant du client ayant demande la generation." },
+          filters: { type: "object", description: "Filtres appliques pour la selection des ecritures." },
+          entries_count: { type: "integer", nullable: true, description: "Nombre d'ecritures incluses dans le fichier de preuve. null tant que le job n'est pas termine." },
+          file_size_bytes: { type: "integer", nullable: true, description: "Taille du fichier genere en octets. null tant que le job n'est pas termine." },
+          file_hash: { type: "string", nullable: true, description: "Hash du fichier genere pour verification d'integrite. null tant que le job n'est pas termine." },
+          error: { type: "string", nullable: true, description: "Message d'erreur si le job a echoue. null sinon." },
+          created_at: { type: "string", format: "date-time", description: "Date de creation du job." },
+          started_at: { type: "string", format: "date-time", nullable: true, description: "Date de debut du traitement. null si le job est encore en attente." },
+          completed_at: { type: "string", format: "date-time", nullable: true, description: "Date de fin du traitement. null si le job n'est pas termine." },
+        },
+      },
     },
   },
   security: [{ ApiKeyAuth: [] }],
@@ -767,64 +783,37 @@ export const openApiDocument: OpenAPIV3.Document = {
         },
       },
     },
-    "/api/v1/entries/{id}/proof": {
-      get: {
-        tags: ["Proofs"],
-        summary: "Preuve individuelle d'une ecriture",
+    // ── Proof Jobs ────────────────────────────────────────────
+    "/api/v1/proofs/generate": {
+      post: {
+        tags: ["Preuves"],
+        summary: "Demander la generation d'un fichier de preuve client_proof",
         description:
-          "Genere et retourne la preuve Merkle complete pour une ecriture.\n\n" +
-          "- Si `anchored_l2` : contient la chaine de preuve L2 uniquement.\n" +
-          "- Si `anchored_l1` : contient la chaine L2 + L1 (preuve de bout en bout).\n" +
-          "- Si `pending` : retourne 409 (pas encore ancree).\n\n" +
-          "Ajouter `?download=true` pour telecharger le fichier JSON.",
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID de l'ecriture." },
-          { name: "download", in: "query", schema: { type: "boolean", default: false }, description: "Si true, retourne le fichier en telechargement (Content-Disposition: attachment)." },
-        ],
-        responses: {
-          "200": {
-            description: "Preuve individuelle (L2 + L1 si disponible).",
-            content: { "application/json": { schema: { type: "object", properties: { data: singleEntryProofSchema } } } },
+          "Lance un job asynchrone de generation d'un fichier de preuve au format `client_proof`.\n\n" +
+          "Les filtres permettent de selectionner les ecritures a inclure : par client_id, plage de dates, tags ou IDs specifiques.\n" +
+          "Le job est traite en arriere-plan. Utilisez GET /api/v1/proofs/jobs/{id} pour suivre l'avancement " +
+          "et GET /api/v1/proofs/jobs/{id}/download pour telecharger le fichier une fois pret.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  client_id: { type: "string", description: "Identifiant du client. Optionnel pour les cles admin (toutes les ecritures), ignore pour les cles client (force au client_id de la cle)." },
+                  from: { type: "string", format: "date-time", description: "Date de debut (ISO 8601). Inclut les ecritures creees a partir de cette date." },
+                  to: { type: "string", format: "date-time", description: "Date de fin (ISO 8601). Inclut les ecritures creees jusqu'a cette date." },
+                  tags: { type: "array", items: { type: "string" }, description: "Filtrer par tags. Combine avec tags_mode." },
+                  tags_mode: { type: "string", enum: ["and", "or"], default: "and", description: "Mode de filtrage des tags : `and` = tous les tags requis (defaut), `or` = au moins un tag." },
+                  entry_ids: { type: "array", items: { type: "string", format: "uuid" }, description: "Liste d'IDs d'ecritures specifiques a inclure. Si present, les autres filtres sont ignores." },
+                },
+              },
+            },
           },
-          "400": { description: "Format d'ID invalide.", content: { "application/json": { schema: errorResponse } } },
-          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
-          "403": { description: "Acces refuse : l'ecriture appartient a un autre client.", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "Ecriture ou preuve non trouvee.", content: { "application/json": { schema: errorResponse } } },
-          "409": { description: "Ecriture pas encore ancree (statut pending).", content: { "application/json": { schema: errorResponse } } },
         },
-      },
-    },
-
-    // ── Proofs by client ────────────────────────────────────────
-    "/api/v1/entries/proofs/by-client/{client_id}": {
-      get: {
-        tags: ["Proofs"],
-        summary: "Preuves de toutes les ecritures d'un client",
-        description:
-          "Genere et retourne les preuves Merkle completes pour toutes les ecritures ancrees d'un client.\n\n" +
-          "Chaque ecriture ancree (L2 ou L1) recoit une preuve individuelle (SingleEntryProof) " +
-          "incluant la chaine L2 et la chaine L1 si disponible.\n\n" +
-          "Ajouter `?download=true` pour telecharger le fichier JSON.",
-        parameters: [
-          { name: "client_id", in: "path", required: true, schema: { type: "string" }, description: "Identifiant du client." },
-          { name: "download", in: "query", schema: { type: "boolean", default: false }, description: "Si true, retourne le fichier en telechargement (Content-Disposition: attachment)." },
-          {
-            name: "tags",
-            in: "query",
-            schema: { type: "string" },
-            description: "Filtrer les ecritures par tags (separes par des virgules). Ex: `financier` pour ne generer les preuves que des ecritures tagguees 'financier'.",
-            example: "financier",
-          },
-          {
-            name: "tags_mode",
-            in: "query",
-            schema: { type: "string", enum: ["and", "or"], default: "and" },
-            description: "Mode de filtrage des tags : `and` = tous les tags requis (defaut), `or` = au moins un tag.",
-          },
-        ],
         responses: {
-          "200": {
-            description: "Preuves de toutes les ecritures ancrees du client.",
+          "201": {
+            description: "Job de generation cree avec succes.",
             content: {
               "application/json": {
                 schema: {
@@ -832,11 +821,12 @@ export const openApiDocument: OpenAPIV3.Document = {
                   properties: {
                     data: {
                       type: "object",
-                      required: ["client_id", "total", "proofs"],
+                      required: ["job_id", "status", "created_at", "filters"],
                       properties: {
-                        client_id: { type: "string", description: "Identifiant du client." },
-                        total: { type: "integer", description: "Nombre total de preuves retournees." },
-                        proofs: { type: "array", items: singleEntryProofSchema, description: "Preuves individuelles pour chaque ecriture ancree." },
+                        job_id: { type: "string", format: "uuid", description: "Identifiant unique du job." },
+                        status: { type: "string", enum: ["pending"], description: "Statut initial du job." },
+                        created_at: { type: "string", format: "date-time", description: "Date de creation du job." },
+                        filters: { type: "object", description: "Filtres appliques pour la selection des ecritures." },
                       },
                     },
                   },
@@ -844,10 +834,128 @@ export const openApiDocument: OpenAPIV3.Document = {
               },
             },
           },
-          "400": { description: "client_id manquant ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "400": { description: "Parametres de filtrage invalides.", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
-          "403": { description: "Acces refuse : le client_id demande ne correspond pas a celui de la cle API.", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "Aucune ecriture ancree trouvee pour ce client.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/v1/proofs/jobs": {
+      get: {
+        tags: ["Preuves"],
+        summary: "Lister les jobs de generation de preuves",
+        description:
+          "Retourne la liste des jobs de generation de preuves avec pagination par curseur.\n\n" +
+          "Les cles client ne voient que leurs propres jobs. Les cles admin peuvent filtrer par client_id.",
+        parameters: [
+          {
+            name: "client_id",
+            in: "query",
+            schema: { type: "string" },
+            description: "Filtrer par identifiant client (admin uniquement).",
+          },
+          {
+            name: "status",
+            in: "query",
+            schema: { type: "string", enum: ["pending", "generating", "ready", "failed"] },
+            description: "Filtrer par statut du job.",
+          },
+          {
+            name: "limit",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+            description: "Nombre maximum de resultats (defaut: 20, max: 100).",
+          },
+          {
+            name: "cursor",
+            in: "query",
+            schema: { type: "string", format: "uuid" },
+            description: "Curseur de pagination : job_id du dernier element de la page precedente.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Liste paginee des jobs de generation.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      required: ["jobs", "next_cursor", "has_more"],
+                      properties: {
+                        jobs: { type: "array", items: { $ref: "#/components/schemas/ProofJob" }, description: "Jobs de generation de la page courante." },
+                        next_cursor: { type: "string", nullable: true, description: "Curseur pour la page suivante. null si derniere page." },
+                        has_more: { type: "boolean", description: "true s'il existe d'autres jobs apres cette page." },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/v1/proofs/jobs/{id}": {
+      get: {
+        tags: ["Preuves"],
+        summary: "Statut d'un job de generation",
+        description: "Retourne le statut et les details d'un job de generation de preuve.",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID du job de generation." },
+        ],
+        responses: {
+          "200": {
+            description: "Details du job.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: { $ref: "#/components/schemas/ProofJob" },
+                  },
+                },
+              },
+            },
+          },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces refuse : le job appartient a un autre client.", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Job non trouve.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/v1/proofs/jobs/{id}/download": {
+      get: {
+        tags: ["Preuves"],
+        summary: "Telecharger le fichier de preuve genere",
+        description:
+          "Telecharge le fichier de preuve au format JSON genere par le job.\n\n" +
+          "Le fichier n'est disponible que lorsque le job est en statut `ready`. " +
+          "Le header Content-Disposition est positionne pour forcer le telechargement.",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "UUID du job de generation." },
+        ],
+        responses: {
+          "200": {
+            description: "Fichier de preuve JSON.",
+            content: {
+              "application/json": {
+                schema: { type: "object", description: "Fichier de preuve au format client_proof." },
+              },
+            },
+            headers: {
+              "Content-Disposition": {
+                schema: { type: "string" },
+                description: "attachment; filename=\"proof-<job_id>.json\"",
+              },
+            },
+          },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Acces refuse : le job appartient a un autre client.", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Job non trouve.", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "Le job n'est pas encore termine (statut != ready).", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
@@ -1039,11 +1147,15 @@ export const openApiDocument: OpenAPIV3.Document = {
         security: [],
         summary: "Verifier un fichier de preuve",
         description:
-          "Verifie cryptographiquement un fichier de preuve. Quatre formats acceptes :\n\n" +
-          "- **single_entry_proof** : Verifie le hash du payload, la chaine L2 et optionnellement la chaine L1.\n" +
-          "- **l2_anchor_proof** : Verifie toutes les ecritures d'un batch L2 contre la merkle_root.\n" +
-          "- **l1_anchor_proof** : Verifie tous les ancrages L2 d'un batch L1 contre la merkle_root L1 (verification complete de la chaine : data_hash -> L2 -> L1).\n" +
-          "- **Client proofs batch** : Accepte le format `{ client_id, total, proofs }` retourne par `/entries/proofs/by-client/:client_id` et verifie chaque preuve individuelle.\n\n" +
+          "Verifie cryptographiquement un fichier de preuve. Accepte le format `client_proof` (recommande) " +
+          "ainsi que les anciens formats pour retrocompatibilite.\n\n" +
+          "**Format recommande :**\n" +
+          "- **client_proof** : Fichier genere via POST /api/v1/proofs/generate. Contient les preuves de toutes les ecritures selectionnees.\n\n" +
+          "**Formats deprecies (migration recommandee vers client_proof) :**\n" +
+          "- **single_entry_proof** : Preuve individuelle (L2 + L1 optionnel).\n" +
+          "- **l2_anchor_proof** : Batch d'ecritures d'un ancrage L2.\n" +
+          "- **l1_anchor_proof** : Batch d'ancrages L2 d'un ancrage L1.\n\n" +
+          "**Formats acceptes :** `application/json` ou `multipart/form-data` (champ `file` contenant le fichier JSON de preuve).\n\n" +
           "Le body peut etre envoye directement ou dans une enveloppe `{ data: ... }`.\n\n" +
           "**Verifications effectuees :**\n" +
           "1. Recalcul du data_hash depuis l'entry_id + payload (keccak-256 ou sha-256, detecte depuis le descripteur hash_algorithm de la preuve)\n" +
@@ -1055,7 +1167,18 @@ export const openApiDocument: OpenAPIV3.Document = {
           "La verification est stateless : elle utilise uniquement les donnees du fichier de preuve, sans acces a la base de donnees.",
         requestBody: {
           required: true,
-          content: { "application/json": { schema: verifyRequestSchema } },
+          content: {
+            "application/json": { schema: verifyRequestSchema },
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                required: ["file"],
+                properties: {
+                  file: { type: "string", format: "binary", description: "Fichier JSON de preuve a verifier." },
+                },
+              },
+            },
+          },
         },
         responses: {
           "200": {
