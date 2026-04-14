@@ -11,6 +11,7 @@ import {
   retryFailedTransactions,
   getBlockchainStatus,
 } from "./blockchain/processor";
+import { startProofJobWorker, stopProofJobWorker } from "./services/proof-job.service";
 
 const app = express();
 app.use(express.json());
@@ -159,6 +160,7 @@ app.listen(config.port, () => {
   // Initialize blockchain clients and start transaction processor
   initClients();
   startProcessor();
+  startProofJobWorker();
 
   // Setup L2 cron
   if (config.l2.cron.enabled) {
@@ -223,10 +225,12 @@ app.listen(config.port, () => {
 
 process.on("SIGTERM", () => {
   stopProcessor();
+  stopProofJobWorker();
   process.exit(0);
 });
 
 process.on("SIGINT", () => {
   stopProcessor();
+  stopProofJobWorker();
   process.exit(0);
 });
