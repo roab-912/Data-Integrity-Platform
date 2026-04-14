@@ -1,15 +1,11 @@
 import { Router, Request, Response, NextFunction } from "express";
-import fs from "fs/promises";
-import path from "path";
 import { z } from "zod";
-import { hashUtf8 } from "../shared/hash";
 import { config } from "../config";
 import {
   listAnchorsL2,
   getAnchorL2ById,
   listAnchorsL1,
   getAnchorL1ById,
-  getProofFilePath,
 } from "../services/anchor.service";
 import { AppError } from "../middleware/error";
 import { isValidUUID } from "../utils/validation";
@@ -24,42 +20,10 @@ router.use((req: Request, _res: Response, next: NextFunction) => {
   next();
 });
 
-/** Proof storage base directory (resolved once at startup). */
-const PROOF_BASE_DIR = path.resolve(process.env.PROOF_DIR || "/data/proofs");
-
 const listAnchorsSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   cursor: z.string().optional(),
 });
-
-/**
- * Validates that a proof file path is within the allowed directory
- * and reads its content. Returns the content string.
- * Throws AppError if the file is outside the allowed directory or missing.
- */
-async function readProofFileSafe(
-  filePath: string,
-  expectedHash: string,
-): Promise<string> {
-  const resolved = path.resolve(filePath);
-  if (!resolved.startsWith(PROOF_BASE_DIR)) {
-    throw new AppError(403, "Access denied: proof file path outside allowed directory");
-  }
-
-  let content: string;
-  try {
-    content = await fs.readFile(resolved, "utf-8");
-  } catch {
-    throw new AppError(404, "Proof file missing from filesystem");
-  }
-
-  const actualHash = hashUtf8(content);
-  if (actualHash !== expectedHash) {
-    throw new AppError(500, "Proof file integrity check failed: hash mismatch");
-  }
-
-  return content;
-}
 
 // ── L2 Trigger ─────────────────────────────────────────────────
 
@@ -171,35 +135,6 @@ router.get(
   },
 );
 
-// ── L2 Proof download ─────────────────────────────────────────
-
-router.get(
-  "/l2/:id/proof",
-  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const id = req.params.id as string;
-      if (!isValidUUID(id))
-        throw new AppError(400, "Invalid anchor ID format");
-
-      const proofFile = await getProofFilePath("l2", id);
-      if (!proofFile)
-        throw new AppError(404, "Proof file not found for this L2 anchor");
-
-      const content = await readProofFileSafe(proofFile.file_path, proofFile.file_hash);
-      const fileName = `proof_l2_${id}.json`;
-
-      res.setHeader("Content-Type", "application/json");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename="${fileName}"`,
-      );
-      res.send(content);
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
 // ── L1 List ────────────────────────────────────────────────────
 
 router.get(
@@ -236,35 +171,6 @@ router.get(
       if (!anchor) throw new AppError(404, "L1 anchor not found");
 
       res.json({ data: anchor });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-// ── L1 Proof download ─────────────────────────────────────────
-
-router.get(
-  "/l1/:id/proof",
-  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const id = req.params.id as string;
-      if (!isValidUUID(id))
-        throw new AppError(400, "Invalid anchor ID format");
-
-      const proofFile = await getProofFilePath("l1", id);
-      if (!proofFile)
-        throw new AppError(404, "Proof file not found for this L1 anchor");
-
-      const content = await readProofFileSafe(proofFile.file_path, proofFile.file_hash);
-      const fileName = `proof_l1_${id}.json`;
-
-      res.setHeader("Content-Type", "application/json");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename="${fileName}"`,
-      );
-      res.send(content);
     } catch (err) {
       next(err);
     }
