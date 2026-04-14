@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import path from "path";
-import fs from "fs";
+import fs from "fs/promises";
 import { pool } from "../db/client";
 import { AppError } from "../middleware/error";
 import { hashUtf8 } from "../shared/hash";
@@ -80,7 +80,7 @@ router.post(
         clientId = req.clientId!;
       }
 
-      const filters: Record<string, unknown> = {};
+      const filters: Record<string, unknown> = { client_id: clientId };
       if (parsed.data.from) filters.from = parsed.data.from;
       if (parsed.data.to) filters.to = parsed.data.to;
       if (parsed.data.tags) filters.tags = parsed.data.tags;
@@ -300,19 +300,20 @@ router.get(
         throw new AppError(403, "Invalid file path");
       }
 
-      if (!fs.existsSync(filePath)) {
+      let fileContent: string;
+      try {
+        fileContent = await fs.readFile(filePath, "utf-8");
+      } catch {
         throw new AppError(404, "Proof file not found on disk");
       }
 
-      // Read file and verify hash
-      const fileContent = fs.readFileSync(filePath, "utf-8");
+      // Verify hash
       const computedHash = hashUtf8(fileContent);
-
       if (computedHash !== row.file_hash) {
         throw new AppError(500, "File integrity check failed: hash mismatch");
       }
 
-      const fileName = path.basename(filePath);
+      const fileName = `proof_${row.client_id}_${row.id}.json`;
       res.setHeader("Content-Type", "application/json");
       res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
       res.send(fileContent);
