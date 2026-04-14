@@ -24,7 +24,18 @@
       "Bash(npm run:*)",
       "Bash(docker compose:*)",
       "Bash(python3 -c \"import secrets; print\\(secrets.token_urlsafe\\(48\\)\\)\")",
-      "Bash(node -e \"const crypto = require\\('crypto'\\); console.log\\(crypto.randomBytes\\(48\\).toString\\('base64url'\\)\\)\")"
+      "Bash(node -e \"const crypto = require\\('crypto'\\); console.log\\(crypto.randomBytes\\(48\\).toString\\('base64url'\\)\\)\")",
+      "Bash(git commit:*)",
+      "Bash(curl -s http://localhost:3000/health)",
+      "Bash(ls data-integrity-platform/.env*)",
+      "Bash(ls data-integrity-platform/docker-compose*.yml)",
+      "Bash(curl -s -X POST http://localhost:3000/api/v1/entries -H 'Content-Type: application/json' -H 'x-api-key: jpA7bBDTghjsMuez-Ybwc298fRrJCBrOtIbzXXB9ALu-lgQgIQ1WlOxavC-GhO9X' -d '{\"client_id\":\"test-proof-client\",\"payload\":{\"doc\":\"test-__TRACKED_VAR__\",\"value\":__TRACKED_VAR__},\"tags\":[\"proof-test\",\"batch-1\"]}')",
+      "Bash(curl -s -X POST http://localhost:3000/api/v1/anchors/l2/trigger -H 'x-api-key: jpA7bBDTghjsMuez-Ybwc298fRrJCBrOtIbzXXB9ALu-lgQgIQ1WlOxavC-GhO9X' -H 'Content-Type: application/json')",
+      "Bash(curl -s -X POST http://localhost:3000/api/v1/proofs/generate -H 'Content-Type: application/json' -H 'x-api-key: jpA7bBDTghjsMuez-Ybwc298fRrJCBrOtIbzXXB9ALu-lgQgIQ1WlOxavC-GhO9X' -d '{\"client_id\":\"test-proof-client\",\"tags\":[\"proof-test\"]}')",
+      "Bash(ls *.env)",
+      "Bash(ls *.yml)",
+      "Bash(curl -s http://localhost:3000/api/v1/proofs/jobs/50f47bd8-b223-4599-b0bd-57f0bfa8df47/download -H 'x-api-key: jpA7bBDTghjsMuez-Ybwc298fRrJCBrOtIbzXXB9ALu-lgQgIQ1WlOxavC-GhO9X' -o /tmp/test_proof.json -w 'HTTP %{http_code}, Size: %{size_download} bytes\\\\n')",
+      "Bash(python3 -m json.tool /tmp/test_proof.json)"
     ]
   }
 }
