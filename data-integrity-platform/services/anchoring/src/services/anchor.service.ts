@@ -2,7 +2,6 @@ import { pool } from "../db/client";
 import { config } from "../config";
 import { getHashAlgorithm } from "../shared/hash";
 import { MerkleTree } from "../merkle/tree";
-import { generateL2ProofFile, generateL1ProofFile } from "./proof.service";
 import { timestampAnchor, type TimestampToken } from "./timestamp.service";
 
 export interface AnchorL2Result {
@@ -15,11 +14,6 @@ export interface AnchorL2Result {
     entries_count: number;
     anchored_at: string;
     status: string;
-  };
-  proof_file?: {
-    id: string;
-    file_path: string;
-    file_hash: string;
   };
   rfc3161_timestamp?: TimestampToken | null;
   message?: string;
@@ -36,11 +30,6 @@ export interface AnchorL1Result {
     entries_count: number;
     anchored_at: string;
     status: string;
-  };
-  proof_file?: {
-    id: string;
-    file_path: string;
-    file_hash: string;
   };
   rfc3161_timestamp?: TimestampToken | null;
   message?: string;
@@ -119,16 +108,7 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
       [anchorId, entryIds],
     );
 
-    // 6. Generate proof file
-    const proofResult = await generateL2ProofFile(
-      anchorId,
-      result.treeSize,
-      paddedSize,
-      result.layers,
-      client,
-    );
-
-    // 7. Queue blockchain transaction
+    // 6. Queue blockchain transaction
     const l2bc = config.l2.blockchain;
     if (l2bc.contract_address) {
       await client.query(
@@ -161,11 +141,6 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
         entries_count: entries.length,
         anchored_at: anchor.anchored_at.toISOString(),
         status: anchor.status,
-      },
-      proof_file: {
-        id: proofResult.proofFileId,
-        file_path: proofResult.filePath,
-        file_hash: proofResult.fileHash,
       },
       rfc3161_timestamp: tsToken,
     };
@@ -255,17 +230,7 @@ export async function performAnchorL1(): Promise<AnchorL1Result> {
     );
     const entriesCount = entriesCountRes.rowCount || 0;
 
-    // 7. Generate L1 proof file
-    const proofResult = await generateL1ProofFile(
-      anchorL1Id,
-      result.treeSize,
-      paddedSize,
-      result.layers,
-      l2Anchors,
-      client,
-    );
-
-    // 8. Queue blockchain transaction
+    // 7. Queue blockchain transaction
     const l1bc = config.l1.blockchain;
     if (l1bc.contract_address) {
       await client.query(
@@ -299,11 +264,6 @@ export async function performAnchorL1(): Promise<AnchorL1Result> {
         entries_count: entriesCount,
         anchored_at: anchor.anchored_at.toISOString(),
         status: anchor.status,
-      },
-      proof_file: {
-        id: proofResult.proofFileId,
-        file_path: proofResult.filePath,
-        file_hash: proofResult.fileHash,
       },
       rfc3161_timestamp: tsToken,
     };
