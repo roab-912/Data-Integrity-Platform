@@ -1,7 +1,9 @@
 import express, { Request, Response, NextFunction } from "express";
 import { timingSafeEqual } from "crypto";
+import pinoHttp from "pino-http";
 import { config } from "./config";
 import { pool } from "./db/client";
+import { logger } from "./utils/logger";
 import { getTimestampForAnchor } from "./services/timestamp.service";
 import { initClients, verifyRootOnChain } from "./blockchain/client";
 import {
@@ -14,11 +16,10 @@ import { startProofJobWorker, stopProofJobWorker } from "./services/proof-job.se
 import { isAnchoringL2, isAnchoringL1, runAnchorL2, runAnchorL1, setupCronJobs } from "./cron";
 
 const app = express();
+app.use(pinoHttp({ logger }));
 app.use(express.json());
 
 // ── Internal secret guard ──────────────────────────────────────
-// When ANCHORING_INTERNAL_SECRET is configured, all /trigger/* and
-// /verify-root requests must include a matching X-Internal-Secret header.
 
 function internalSecretMiddleware(req: Request, res: Response, next: NextFunction): void {
   if (!config.internalSecret) {
@@ -42,7 +43,21 @@ function internalSecretMiddleware(req: Request, res: Response, next: NextFunctio
 app.get("/health", async (_req, res) => {
   try {
     await pool.query("SELECT 1");
-    res.json({ status: "ok", database: "connected" });
+
+    const jobStats = await pool.query<{ status: string; count: string }>(
+      `SELECT status, COUNT(*)::int AS count
+       FROM proof_jobs
+       WHERE status IN ('pending', 'failed')
+       GROUP BY status`,
+    );
+
+    const counts = { pending_proof_jobs: 0, failed_proof_jobs: 0 };
+    for (const row of jobStats.rows) {
+      if (row.status === "pending") counts.pending_proof_jobs = Number(row.count);
+      if (row.status === "failed") counts.failed_proof_jobs = Number(row.count);
+    }
+
+    res.json({ status: "ok", database: "connected", ...counts });
   } catch {
     res.status(503).json({ error: "Database connection failed" });
   }
@@ -59,7 +74,7 @@ app.post("/trigger/l2", internalSecretMiddleware, async (_req, res) => {
     const result = await runAnchorL2();
     res.status(result.anchored ? 201 : 200).json({ data: result });
   } catch (err) {
-    console.error("L2 anchor trigger failed:", err);
+    logger.error({ err }, "L2 anchor trigger failed");
     res.status(500).json({ error: "L2 anchoring failed" });
   }
 });
@@ -73,7 +88,7 @@ app.post("/trigger/l1", internalSecretMiddleware, async (_req, res) => {
     const result = await runAnchorL1();
     res.status(result.anchored ? 201 : 200).json({ data: result });
   } catch (err) {
-    console.error("L1 anchor trigger failed:", err);
+    logger.error({ err }, "L1 anchor trigger failed");
     res.status(500).json({ error: "L1 anchoring failed" });
   }
 });
@@ -88,7 +103,7 @@ app.post("/trigger/retry", internalSecretMiddleware, async (req, res) => {
     const count = await retryFailedTransactions(layer);
     res.json({ data: { retried: count } });
   } catch (err) {
-    console.error("Retry trigger failed:", err);
+    logger.error({ err }, "Retry trigger failed");
     res.status(500).json({ error: "Retry failed" });
   }
 });
@@ -100,7 +115,7 @@ app.get("/blockchain/status", async (_req, res) => {
     const status = await getBlockchainStatus();
     res.json({ data: status });
   } catch (err) {
-    console.error("Blockchain status failed:", err);
+    logger.error({ err }, "Blockchain status fetch failed");
     res.status(500).json({ error: "Failed to fetch status" });
   }
 });
@@ -119,7 +134,7 @@ app.get("/timestamp/:layer/:anchor_id", async (req, res) => {
     }
     res.json({ data: token });
   } catch (err) {
-    console.error("Get timestamp failed:", err);
+    logger.error({ err }, "Get timestamp failed");
     res.status(500).json({ error: "Failed to fetch timestamp" });
   }
 });
@@ -142,7 +157,7 @@ app.post("/verify-root", internalSecretMiddleware, async (req, res) => {
     }
     res.json({ data: result });
   } catch (err) {
-    console.error("Verify root on-chain failed:", err);
+    logger.error({ err }, "On-chain verification failed");
     res.status(500).json({ error: "On-chain verification failed" });
   }
 });
@@ -150,11 +165,17 @@ app.post("/verify-root", internalSecretMiddleware, async (req, res) => {
 // ── Startup ────────────────────────────────────────────────────
 
 app.listen(config.port, () => {
-  console.log(`Anchoring service running on port ${config.port}`);
+  logger.info({ port: config.port }, "Anchoring service started");
   const l2 = config.l2.blockchain;
   const l1 = config.l1.blockchain;
-  console.log(`L2 blockchain: chain=${l2.chain}, chain_id=${l2.chain_id}, rpc=${l2.rpc_url || "(not configured)"}`);
-  console.log(`L1 blockchain: chain=${l1.chain}, chain_id=${l1.chain_id}, rpc=${l1.rpc_url || "(not configured)"}`);
+  logger.info(
+    { l2_chain: l2.chain, l2_chain_id: l2.chain_id, l2_rpc: l2.rpc_url || "(not configured)" },
+    "L2 blockchain config",
+  );
+  logger.info(
+    { l1_chain: l1.chain, l1_chain_id: l1.chain_id, l1_rpc: l1.rpc_url || "(not configured)" },
+    "L1 blockchain config",
+  );
 
   initClients();
   startProcessor();

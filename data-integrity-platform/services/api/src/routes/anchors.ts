@@ -10,6 +10,7 @@ import {
 import { AppError } from "../middleware/error";
 import { isValidUUID } from "../utils/validation";
 import { anchoringHeaders } from "../utils/anchoring-fetch";
+import { logAuditEvent } from "../services/audit.service";
 
 const router = Router();
 
@@ -46,6 +47,7 @@ router.post(
         );
       }
 
+      logAuditEvent({ action: "anchor.trigger_l2" });
       res.status(response.status).json(body);
     } catch (err) {
       if (err instanceof AppError) return next(err);
@@ -80,6 +82,7 @@ router.post(
         );
       }
 
+      logAuditEvent({ action: "anchor.trigger_l1" });
       res.status(response.status).json(body);
     } catch (err) {
       if (err instanceof AppError) return next(err);
@@ -226,6 +229,10 @@ router.post(
         );
       }
 
+      logAuditEvent({
+        action: "anchor.retry_blockchain",
+        metadata: { layer: req.query.layer ?? "all" },
+      });
       res.json(body);
     } catch (err) {
       if (err instanceof AppError) return next(err);

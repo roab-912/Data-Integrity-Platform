@@ -4,6 +4,7 @@ import { z } from "zod";
 import { pool } from "../db/client";
 import { AppError } from "../middleware/error";
 import { hashKey } from "../utils/api-key";
+import { logAuditEvent } from "../services/audit.service";
 
 const router = Router();
 
@@ -45,6 +46,8 @@ router.post(
         "INSERT INTO api_keys (client_id, key_hash) VALUES ($1, $2)",
         [client_id, keyHash],
       );
+
+      logAuditEvent({ action: "api_key.created", targetType: "api_key", targetId: client_id });
 
       res.status(201).json({
         data: {

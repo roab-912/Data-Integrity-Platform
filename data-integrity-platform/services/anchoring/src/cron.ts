@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { config } from "./config";
+import { logger } from "./utils/logger";
 import { performAnchorL2, performAnchorL1 } from "./services/anchor.service";
 
 let anchoringL2 = false;
@@ -36,59 +37,65 @@ export async function runAnchorL1(): Promise<ReturnType<typeof performAnchorL1>>
 export function setupCronJobs(): void {
   if (config.l2.cron.enabled) {
     const schedule = config.l2.cron.schedule;
-    console.log(`Cron L2 scheduled: "${schedule}" (${config.l2.cron.comment})`);
+    logger.info({ schedule, comment: config.l2.cron.comment }, "Cron L2 scheduled");
     cron.schedule(schedule, async () => {
       if (anchoringL2) {
-        console.log("Skipping L2 cron — anchoring already in progress");
+        logger.debug("Skipping L2 cron — anchoring already in progress");
         return;
       }
       anchoringL2 = true;
       try {
-        console.log("Cron triggered L2 anchoring...");
+        logger.info("Cron triggered L2 anchoring");
         const result = await performAnchorL2();
         if (result.anchored) {
-          console.log(
-            `L2: Anchored ${result.anchor!.entries_count} entries, root: ${result.anchor!.merkle_root}`,
+          logger.info(
+            { entries_count: result.anchor!.entries_count, merkle_root: result.anchor!.merkle_root },
+            "L2 anchoring complete",
           );
         } else {
-          console.log("L2: No pending entries to anchor");
+          logger.info("L2: no pending entries to anchor");
         }
       } catch (err) {
-        console.error("Cron L2 anchoring failed:", err);
+        logger.error({ err }, "Cron L2 anchoring failed");
       } finally {
         anchoringL2 = false;
       }
     });
   } else {
-    console.log("Cron L2 disabled — manual trigger only");
+    logger.info("Cron L2 disabled — manual trigger only");
   }
 
   if (config.l1.cron.enabled) {
     const schedule = config.l1.cron.schedule;
-    console.log(`Cron L1 scheduled: "${schedule}" (${config.l1.cron.comment})`);
+    logger.info({ schedule, comment: config.l1.cron.comment }, "Cron L1 scheduled");
     cron.schedule(schedule, async () => {
       if (anchoringL1) {
-        console.log("Skipping L1 cron — anchoring already in progress");
+        logger.debug("Skipping L1 cron — anchoring already in progress");
         return;
       }
       anchoringL1 = true;
       try {
-        console.log("Cron triggered L1 anchoring...");
+        logger.info("Cron triggered L1 anchoring");
         const result = await performAnchorL1();
         if (result.anchored) {
-          console.log(
-            `L1: Anchored ${result.anchor!.l2_anchors_count} L2 anchors (${result.anchor!.entries_count} entries), root: ${result.anchor!.merkle_root}`,
+          logger.info(
+            {
+              l2_anchors_count: result.anchor!.l2_anchors_count,
+              entries_count: result.anchor!.entries_count,
+              merkle_root: result.anchor!.merkle_root,
+            },
+            "L1 anchoring complete",
           );
         } else {
-          console.log("L1: No L2 anchors to anchor");
+          logger.info("L1: no L2 anchors to anchor");
         }
       } catch (err) {
-        console.error("Cron L1 anchoring failed:", err);
+        logger.error({ err }, "Cron L1 anchoring failed");
       } finally {
         anchoringL1 = false;
       }
     });
   } else {
-    console.log("Cron L1 disabled — manual trigger only");
+    logger.info("Cron L1 disabled — manual trigger only");
   }
 }

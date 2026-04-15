@@ -2,8 +2,10 @@ import express from "express";
 import helmet from "helmet";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
+import pinoHttp from "pino-http";
 import swaggerUi from "swagger-ui-express";
 import { config } from "./config";
+import { logger } from "./utils/logger";
 import { pool } from "./db/client";
 import entriesRouter from "./routes/entries";
 import anchorsRouter from "./routes/anchors";
@@ -16,6 +18,9 @@ import apiKeysRouter from "./routes/api-keys";
 import proofsRouter from "./routes/proofs";
 
 const app = express();
+
+// ── HTTP request logging ───────────────────────────────────────
+app.use(pinoHttp({ logger }));
 
 // ── Security headers ───────────────────────────────────────────
 // CSP disabled only on /docs/* (Swagger UI needs inline scripts)
@@ -85,5 +90,5 @@ app.use("/api/v1/proofs", proofsRouter);
 app.use(errorHandler);
 
 app.listen(config.port, () => {
-  console.log(`API server running on port ${config.port}`);
+  logger.info({ port: config.port }, "API server started");
 });

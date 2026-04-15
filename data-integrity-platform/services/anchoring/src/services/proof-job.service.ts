@@ -2,6 +2,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { pool } from "../db/client";
 import { config } from "../config";
+import { logger } from "../utils/logger";
 import { hashUtf8, getAlgorithmDescriptor } from "../shared/hash";
 import { getTimestampsForAnchors } from "./timestamp.service";
 
@@ -31,12 +32,12 @@ let isProcessing = false;
 
 export function startProofJobWorker(): void {
   if (workerInterval) return;
-  console.log("Proof job worker started (polling every 10s)");
+  logger.info("Proof job worker started (polling every 10s)");
   workerInterval = setInterval(() => {
     if (!isProcessing) {
       isProcessing = true;
       processNextJob()
-        .catch((err) => console.error("Proof job worker error:", err))
+        .catch((err) => logger.error({ err }, "Proof job worker error"))
         .finally(() => {
           isProcessing = false;
         });
@@ -48,7 +49,7 @@ export function stopProofJobWorker(): void {
   if (workerInterval) {
     clearInterval(workerInterval);
     workerInterval = null;
-    console.log("Proof job worker stopped");
+    logger.info("Proof job worker stopped");
   }
 }
 
@@ -109,10 +110,10 @@ async function processNextJob(): Promise<void> {
       [result.filePath, result.fileHash, result.fileSize, result.entriesCount, job.id],
     );
 
-    console.log(`[ProofJob] Job ${job.id} completed: ${result.entriesCount} entries → ${result.filePath}`);
+    logger.info({ jobId: job.id, entriesCount: result.entriesCount, filePath: result.filePath }, "Proof job completed");
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`[ProofJob] Job ${job.id} failed:`, message);
+    logger.error({ jobId: job.id, clientId: job.client_id, error: message }, "Proof job failed");
 
     await pool.query(
       `UPDATE proof_jobs

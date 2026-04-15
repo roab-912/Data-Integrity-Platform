@@ -2,6 +2,7 @@ import { ethers } from "ethers";
 import fs from "fs";
 import path from "path";
 import { config, type BlockchainConfig } from "../config";
+import { logger } from "../utils/logger";
 
 const ABI_PATH = path.resolve(__dirname, "../../contracts/abi/DataIntegrityAnchor.json");
 
@@ -45,9 +46,9 @@ export function initClients(): void {
   for (const { key, bc } of layers) {
     if (isLayerConfigured(bc)) {
       clients.set(key, createClient(bc));
-      console.log(`Blockchain client initialized for ${key}: chain=${bc.chain}, contract=${bc.contract_address}`);
+      logger.info({ layer: key, chain: bc.chain, contract: bc.contract_address }, "Blockchain client initialized");
     } else {
-      console.log(`Blockchain client not configured for ${key} — skipping`);
+      logger.info({ layer: key }, "Blockchain client not configured — skipping");
     }
   }
 }

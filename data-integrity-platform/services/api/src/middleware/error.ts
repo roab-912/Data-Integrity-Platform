@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { logger } from "../utils/logger";
 
 export class AppError extends Error {
   constructor(
@@ -16,12 +17,12 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): void {
-  console.error("Error:", err.message);
-
   if (err instanceof AppError) {
+    logger.warn({ statusCode: err.statusCode, err: err.message }, "Request error");
     res.status(err.statusCode).json({ error: err.message });
     return;
   }
 
+  logger.error({ err }, "Unhandled error");
   res.status(500).json({ error: "Internal server error" });
 }

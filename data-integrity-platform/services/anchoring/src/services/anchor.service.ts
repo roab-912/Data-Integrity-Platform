@@ -1,5 +1,6 @@
 import { pool } from "../db/client";
 import { config } from "../config";
+import { logger } from "../utils/logger";
 import { getHashAlgorithm } from "../shared/hash";
 import { MerkleTree } from "../merkle/tree";
 import { timestampAnchor, type TimestampToken } from "./timestamp.service";
@@ -125,10 +126,10 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
     try {
       tsToken = await timestampAnchor("l2", anchorId, anchor.merkle_root);
       if (tsToken) {
-        console.log(`L2 RFC 3161 timestamp obtained from ${tsToken.tsa_url} at ${tsToken.tsa_timestamp}`);
+        logger.info({ tsaUrl: tsToken.tsa_url, tsaTimestamp: tsToken.tsa_timestamp }, "L2 RFC 3161 timestamp obtained");
       }
     } catch (err) {
-      console.error("L2 RFC 3161 timestamping failed (non-blocking):", (err as Error).message);
+      logger.warn({ error: (err as Error).message }, "L2 RFC 3161 timestamping failed (non-blocking)");
     }
 
     return {
@@ -247,10 +248,10 @@ export async function performAnchorL1(): Promise<AnchorL1Result> {
     try {
       tsToken = await timestampAnchor("l1", anchorL1Id, anchor.merkle_root);
       if (tsToken) {
-        console.log(`L1 RFC 3161 timestamp obtained from ${tsToken.tsa_url} at ${tsToken.tsa_timestamp}`);
+        logger.info({ tsaUrl: tsToken.tsa_url, tsaTimestamp: tsToken.tsa_timestamp }, "L1 RFC 3161 timestamp obtained");
       }
     } catch (err) {
-      console.error("L1 RFC 3161 timestamping failed (non-blocking):", (err as Error).message);
+      logger.warn({ error: (err as Error).message }, "L1 RFC 3161 timestamping failed (non-blocking)");
     }
 
     return {

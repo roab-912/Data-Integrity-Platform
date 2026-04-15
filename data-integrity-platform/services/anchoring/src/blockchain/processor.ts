@@ -1,5 +1,6 @@
 import { pool } from "../db/client";
 import { config } from "../config";
+import { logger } from "../utils/logger";
 import { getClient } from "./client";
 
 type Layer = "l2" | "l1";
@@ -53,7 +54,7 @@ export async function processNextTransaction(layer: Layer): Promise<void> {
     await dbClient.query("COMMIT");
   } catch (err) {
     await dbClient.query("ROLLBACK");
-    console.error(`Blockchain processor error (${layer}):`, err);
+    logger.error({ err, layer }, "Blockchain processor error");
   } finally {
     dbClient.release();
   }
@@ -75,7 +76,7 @@ async function handlePending(
       [txResponse.hash, tx.id],
     );
 
-    console.log(`[${tx.layer}] Transaction submitted: ${txResponse.hash}`);
+    logger.info({ layer: tx.layer, txId: tx.id, txHash: txResponse.hash }, "Transaction submitted");
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await dbClient.query(
@@ -84,7 +85,7 @@ async function handlePending(
        WHERE id = $2`,
       [message, tx.id],
     );
-    console.error(`[${tx.layer}] Transaction failed:`, message);
+    logger.error({ layer: tx.layer, txId: tx.id, anchorId: tx.anchor_id, merkleRoot: tx.merkle_root, error: message }, "Transaction submission failed");
   }
 }
 
@@ -129,7 +130,7 @@ async function handleSubmitted(
       [tx.tx_hash, tx.anchor_id],
     );
 
-    console.log(`[${tx.layer}] Transaction confirmed: ${tx.tx_hash} (block ${receipt.blockNumber})`);
+    logger.info({ layer: tx.layer, txId: tx.id, txHash: tx.tx_hash, blockNumber: receipt.blockNumber }, "Transaction confirmed");
   } else if (receipt && receipt.status === 0) {
     await dbClient.query(
       `UPDATE blockchain_transactions
@@ -137,7 +138,7 @@ async function handleSubmitted(
        WHERE id = $1`,
       [tx.id],
     );
-    console.error(`[${tx.layer}] Transaction reverted: ${tx.tx_hash}`);
+    logger.error({ layer: tx.layer, txId: tx.id, anchorId: tx.anchor_id, txHash: tx.tx_hash }, "Transaction reverted on-chain");
   } else {
     // No receipt yet — check timeout
     const elapsed = Date.now() - tx.created_at.getTime();
@@ -148,7 +149,7 @@ async function handleSubmitted(
          WHERE id = $1`,
         [tx.id],
       );
-      console.error(`[${tx.layer}] Transaction timed out: ${tx.tx_hash}`);
+      logger.error({ layer: tx.layer, txId: tx.id, anchorId: tx.anchor_id, txHash: tx.tx_hash, elapsedMs: elapsed }, "Transaction timed out waiting for receipt");
     }
     // Otherwise, do nothing — will retry on next tick
   }
@@ -168,19 +169,19 @@ export function startProcessor(): void {
       try {
         await processNextTransaction(layer);
       } catch (err) {
-        console.error(`Processor tick error (${layer}):`, err);
+        logger.error({ err, layer }, "Processor tick error");
       }
     }, interval);
 
     timers.set(layer, timer);
-    console.log(`Blockchain processor started for ${layer} (interval: ${interval}ms)`);
+    logger.info({ layer, intervalMs: interval }, "Blockchain processor started");
   }
 }
 
 export function stopProcessor(): void {
   for (const [layer, timer] of timers) {
     clearInterval(timer);
-    console.log(`Blockchain processor stopped for ${layer}`);
+    logger.info({ layer }, "Blockchain processor stopped");
   }
   timers.clear();
 }

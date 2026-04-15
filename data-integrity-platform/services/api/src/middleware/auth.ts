@@ -51,5 +51,11 @@ export async function authMiddleware(
 
   req.clientId = result.rows[0].client_id as string;
   req.isAdmin = false;
+
+  // Fire-and-forget: update last_used_at without blocking the request
+  pool.query("UPDATE api_keys SET last_used_at = NOW() WHERE key_hash = $1", [keyHash]).catch(() => {
+    // Non-critical — ignore failures silently
+  });
+
   next();
 }

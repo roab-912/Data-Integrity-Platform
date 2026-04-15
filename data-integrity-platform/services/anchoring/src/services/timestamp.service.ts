@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "crypto";
 import { config, type TimestampConfig } from "../config";
 import { pool } from "../db/client";
+import { logger } from "../utils/logger";
 import type { PoolClient } from "pg";
 
 // ── Public types ──────────────────────────────────────────────
@@ -286,10 +287,7 @@ export async function requestTimestamp(
       };
     } catch (err) {
       lastError = err as Error;
-      console.error(
-        `TSA request attempt ${attempt}/${tsaConfig.retry_count} failed:`,
-        (err as Error).message,
-      );
+      logger.warn({ attempt, maxAttempts: tsaConfig.retry_count, error: (err as Error).message }, "TSA request attempt failed");
       if (attempt < tsaConfig.retry_count) {
         // Exponential backoff: 1s, 2s, 4s
         await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt - 1)));
@@ -297,10 +295,7 @@ export async function requestTimestamp(
     }
   }
 
-  console.error(
-    `All TSA attempts failed for merkle_root ${merkleRoot}:`,
-    lastError?.message,
-  );
+  logger.error({ merkleRoot, error: lastError?.message }, "All TSA attempts failed — proceeding without timestamp");
   return null;
 }
 

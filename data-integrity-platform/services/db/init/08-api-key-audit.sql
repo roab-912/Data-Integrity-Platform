@@ -1,0 +1,2 @@
+-- Track last successful authentication per API key
+ALTER TABLE api_keys ADD COLUMN last_used_at TIMESTAMPTZ;
