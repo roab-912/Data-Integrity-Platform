@@ -369,10 +369,10 @@ async function generateClientProof(
     },
     verification_instructions: {
       steps: [
-        "1. Pour chaque entree : recalculer hash(entry_id + deterministicStringify(payload)) et comparer a data_hash",
-        "2. Pour chaque entree : remonter l2_merkle_proof.siblings avec data_hash jusqu'a la merkle_root de l'anchor L2 correspondant (l2_anchor_id)",
-        "3. Pour chaque L2 anchor reference par les entrees : verifier que sa merkle_root remonte via l1_merkle_proofs jusqu'a la merkle_root du L1 anchor correspondant",
-        "4. Optionnel : pour chaque anchor, appeler getAnchor(merkle_root) sur le smart contract (contract_address) de la chain (chain_id) pour verifier l'existence on-chain",
+        "1. For each entry: recompute hash(entry_id + deterministicStringify(payload)) and compare to data_hash",
+        "2. For each entry: walk up l2_merkle_proof.siblings starting from data_hash to rebuild the merkle_root of the corresponding L2 anchor (l2_anchor_id)",
+        "3. For each L2 anchor referenced by entries: verify that its merkle_root walks up via l1_merkle_proofs to the merkle_root of the corresponding L1 anchor",
+        "4. Optional: for each anchor, call getAnchor(merkle_root) on the smart contract (contract_address) on the chain (chain_id) to verify on-chain existence",
       ],
     },
   };

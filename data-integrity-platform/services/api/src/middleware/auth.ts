@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from "express";
-import { createHash } from "crypto";
 import { pool } from "../db/client";
 import { config } from "../config";
+import { hashKey } from "../utils/api-key";
 
 declare global {
   namespace Express {
@@ -10,10 +10,6 @@ declare global {
       isAdmin: boolean;
     }
   }
-}
-
-function hashKey(key: string): string {
-  return createHash("sha256").update(key).digest("hex");
 }
 
 export async function authMiddleware(

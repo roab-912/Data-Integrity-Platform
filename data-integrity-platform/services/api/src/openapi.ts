@@ -233,7 +233,7 @@ const verifyRequestSchema: OpenAPIV3.SchemaObject = {
     },
     proofs: {
       type: "array",
-      description: "(client_proofs_batch) Liste des preuves individuelles (SingleEntryProof) a verifier.",
+      description: "(client_proofs_batch) List of individual client_proof entries to verify.",
       items: { type: "object" },
     },
     l2: {

@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { pool } from "../db/client";
-import { computeHash } from "../utils/hash";
+import { computeHash } from "../shared/hash";
 
 export interface Entry {
   id: string;

@@ -1,18 +1,15 @@
 import { Router, Request, Response, NextFunction } from "express";
-import { randomUUID, createHash } from "crypto";
+import { randomUUID } from "crypto";
 import { z } from "zod";
 import { pool } from "../db/client";
 import { AppError } from "../middleware/error";
+import { hashKey } from "../utils/api-key";
 
 const router = Router();
 
 const createApiKeySchema = z.object({
   client_id: z.string().min(1, "client_id is required").max(255),
 });
-
-function hashKey(key: string): string {
-  return createHash("sha256").update(key).digest("hex");
-}
 
 router.post(
   "/",

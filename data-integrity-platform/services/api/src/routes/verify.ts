@@ -1,14 +1,16 @@
 import { Router, Request, Response, NextFunction } from "express";
-import { z } from "zod";
-import { keccak256, toUtf8Bytes, concat } from "ethers";
-import { deterministicStringify } from "../utils/hash";
 import { config } from "../config";
 import { AppError } from "../middleware/error";
-import { createHash } from "crypto";
 import multer from "multer";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { clientProofSchema } from "../schemas/verify.schema";
+import {
+  detectAlgoFromProof,
+  recalculateDataHash,
+  rebuildRootFromProof,
+} from "../utils/verification";
 
 const router = Router();
 
@@ -42,137 +44,6 @@ const upload = multer({
   fileFilter,
   limits: { fileSize: 500 * 1024 * 1024 }, // 500MB
 });
-
-// ── Zod schemas ─────────────────────────────────────────────
-
-const hashRegex = /^0x[0-9a-fA-F]{64}$/;
-
-const siblingSchema = z.object({
-  hash: z.string().regex(hashRegex, "Invalid hash format"),
-  position: z.enum(["left", "right"]),
-});
-
-const merkleProofSchema = z.object({
-  siblings: z.array(siblingSchema),
-});
-
-const clientProofSchema = z.object({
-  type: z.literal("client_proof"),
-  client_id: z.string().min(1),
-  entries: z
-    .array(
-      z
-        .object({
-          entry_id: z.string().uuid(),
-          client_id: z.string().min(1),
-          payload: z.unknown(),
-          data_hash: z.string().regex(hashRegex, "Invalid data_hash format"),
-          tags: z.array(z.string()).optional(),
-          created_at: z.string(),
-          sequence_number: z.number().int(),
-          l2_anchor_id: z.string().uuid(),
-          l2_merkle_proof: merkleProofSchema,
-          l1_anchor_id: z.string().uuid().nullable(),
-          l1_merkle_proof: merkleProofSchema.nullable(),
-        })
-        .passthrough(),
-    )
-    .min(1),
-  anchors: z.object({
-    l2: z
-      .array(
-        z
-          .object({
-            id: z.string().uuid(),
-            merkle_root: z.string().regex(hashRegex, "Invalid merkle_root"),
-          })
-          .passthrough(),
-      )
-      .min(1),
-    l1: z
-      .array(
-        z
-          .object({
-            id: z.string().uuid(),
-            merkle_root: z.string().regex(hashRegex, "Invalid merkle_root"),
-            l2_anchor_ids: z.array(z.string().uuid()),
-            l2_merkle_proofs: z.record(
-              z.string(),
-              z.object({ siblings: z.array(siblingSchema) }),
-            ),
-          })
-          .passthrough(),
-      )
-      .default([]),
-  }),
-});
-
-// ── Helpers (kept from previous version) ────────────────────
-
-function hashPairWithAlgo(
-  left: string,
-  right: string,
-  algo: "keccak-256" | "sha-256",
-): string {
-  if (algo === "sha-256") {
-    const leftBuf = Buffer.from(left.replace("0x", ""), "hex");
-    const rightBuf = Buffer.from(right.replace("0x", ""), "hex");
-    return (
-      "0x" +
-      createHash("sha256")
-        .update(Buffer.concat([leftBuf, rightBuf]))
-        .digest("hex")
-    );
-  }
-  return keccak256(concat([left, right]));
-}
-
-function detectAlgoFromProof(
-  proof: Record<string, unknown>,
-): "keccak-256" | "sha-256" {
-  const hashAlgo = proof.hash_algorithm as
-    | { data_hash?: string }
-    | undefined;
-  if (hashAlgo?.data_hash?.includes("sha256")) return "sha-256";
-
-  const tree = proof.tree as
-    | { config?: { hash_function?: string } }
-    | undefined;
-  if (tree?.config?.hash_function === "sha-256") return "sha-256";
-
-  return "keccak-256";
-}
-
-function recalculateDataHash(
-  entryId: string,
-  payload: unknown,
-  algo: "keccak-256" | "sha-256",
-): string {
-  const canonical = deterministicStringify(payload);
-  const input = entryId + canonical;
-  if (algo === "sha-256") {
-    return (
-      "0x" + createHash("sha256").update(input, "utf-8").digest("hex")
-    );
-  }
-  return keccak256(toUtf8Bytes(input));
-}
-
-function rebuildRootFromProof(
-  leaf: string,
-  siblings: Array<{ hash: string; position: "left" | "right" }>,
-  algo: "keccak-256" | "sha-256",
-): string {
-  let current = leaf;
-  for (const sibling of siblings) {
-    if (sibling.position === "right") {
-      current = hashPairWithAlgo(current, sibling.hash, algo);
-    } else {
-      current = hashPairWithAlgo(sibling.hash, current, algo);
-    }
-  }
-  return current;
-}
 
 // ── Blockchain verification ─────────────────────────────────
 

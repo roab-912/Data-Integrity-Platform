@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { deterministicStringify, computeHash } from "../utils/hash";
+import { deterministicStringify, computeHash } from "../shared/hash";
 
 describe("deterministicStringify", () => {
   it("should sort top-level keys", () => {
