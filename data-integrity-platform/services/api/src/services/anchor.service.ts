@@ -1,5 +1,28 @@
 import { pool } from "../db/client";
 
+// ── Cursor helpers ─────────────────────────────────────────────
+// Cursors encode both anchored_at and id to guarantee stable pagination
+// even when two anchors share the same millisecond timestamp.
+//
+// Format: base64(JSON.stringify({ at: "<iso>", id: "<uuid>" }))
+
+interface CursorPayload {
+  at: string;
+  id: string;
+}
+
+function encodeCursor(anchoredAt: string, id: string): string {
+  return Buffer.from(JSON.stringify({ at: anchoredAt, id })).toString("base64url");
+}
+
+function decodeCursor(cursor: string): CursorPayload | null {
+  try {
+    return JSON.parse(Buffer.from(cursor, "base64url").toString("utf-8")) as CursorPayload;
+  } catch {
+    return null;
+  }
+}
+
 // ── L2 Anchors ─────────────────────────────────────────────────
 
 export interface AnchorL2 {
@@ -52,8 +75,11 @@ export async function listAnchorsL2(
   let paramIndex = 1;
 
   if (params.cursor) {
-    conditions.push(`a.anchored_at > $${paramIndex++}`);
-    values.push(params.cursor);
+    const decoded = decodeCursor(params.cursor);
+    if (decoded) {
+      conditions.push(`(a.anchored_at, a.id::text) > ($${paramIndex++}::timestamptz, $${paramIndex++})`);
+      values.push(decoded.at, decoded.id);
+    }
   }
 
   const whereClause =
@@ -68,7 +94,7 @@ export async function listAnchorsL2(
     LEFT JOIN anchor_l2_entries ae ON ae.anchor_id = a.id
     ${whereClause}
     GROUP BY a.id
-    ORDER BY a.anchored_at ASC
+    ORDER BY a.anchored_at ASC, a.id ASC
     LIMIT $${paramIndex}
   `;
 
@@ -76,7 +102,9 @@ export async function listAnchorsL2(
 
   const hasMore = result.rows.length > params.limit;
   const anchors = result.rows.slice(0, params.limit).map(rowToAnchorL2);
-  const nextCursor = hasMore ? anchors[anchors.length - 1].anchored_at : null;
+  const nextCursor = hasMore
+    ? encodeCursor(anchors[anchors.length - 1].anchored_at, anchors[anchors.length - 1].id)
+    : null;
 
   return { anchors, next_cursor: nextCursor, has_more: hasMore };
 }
@@ -145,8 +173,11 @@ export async function listAnchorsL1(
   let paramIndex = 1;
 
   if (params.cursor) {
-    conditions.push(`a.anchored_at > $${paramIndex++}`);
-    values.push(params.cursor);
+    const decoded = decodeCursor(params.cursor);
+    if (decoded) {
+      conditions.push(`(a.anchored_at, a.id::text) > ($${paramIndex++}::timestamptz, $${paramIndex++})`);
+      values.push(decoded.at, decoded.id);
+    }
   }
 
   const whereClause =
@@ -161,7 +192,7 @@ export async function listAnchorsL1(
     LEFT JOIN anchor_l1_l2 al ON al.anchor_l1_id = a.id
     ${whereClause}
     GROUP BY a.id
-    ORDER BY a.anchored_at ASC
+    ORDER BY a.anchored_at ASC, a.id ASC
     LIMIT $${paramIndex}
   `;
 
@@ -169,7 +200,9 @@ export async function listAnchorsL1(
 
   const hasMore = result.rows.length > params.limit;
   const anchors = result.rows.slice(0, params.limit).map(rowToAnchorL1);
-  const nextCursor = hasMore ? anchors[anchors.length - 1].anchored_at : null;
+  const nextCursor = hasMore
+    ? encodeCursor(anchors[anchors.length - 1].anchored_at, anchors[anchors.length - 1].id)
+    : null;
 
   return { anchors, next_cursor: nextCursor, has_more: hasMore };
 }
@@ -187,4 +220,3 @@ export async function getAnchorL1ById(id: string): Promise<AnchorL1 | null> {
   if (result.rows.length === 0) return null;
   return rowToAnchorL1(result.rows[0]);
 }
-

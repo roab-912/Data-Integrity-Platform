@@ -64,7 +64,12 @@ export async function createEntry(
 }
 
 export async function getEntryById(id: string): Promise<Entry | null> {
-  const result = await pool.query("SELECT * FROM entries WHERE id = $1", [id]);
+  const result = await pool.query(
+    `SELECT id, client_id, payload, data_hash, tags, sequence_number,
+            created_at, first_anchor_l2_id, latest_anchor_l2_id, status
+     FROM entries WHERE id = $1`,
+    [id],
+  );
 
   if (result.rows.length === 0) {
     return null;

@@ -342,7 +342,7 @@ export async function timestampAnchor(
 }
 
 /**
- * Retrieve a stored timestamp token for an anchor.
+ * Retrieve a stored timestamp token for a single anchor.
  */
 export async function getTimestampForAnchor(
   anchorType: "l2" | "l1",
@@ -356,16 +356,49 @@ export async function getTimestampForAnchor(
   );
 
   if (result.rows.length === 0) return null;
+  return rowToToken(result.rows[0]);
+}
 
-  const row = result.rows[0];
+function rowToToken(row: Record<string, unknown>): TimestampToken {
   return {
-    tsa_url: row.tsa_url,
-    hash_algorithm: row.hash_algorithm,
-    hashed_message: row.hashed_message.trim(),
-    token_base64: row.token_base64,
+    tsa_url: row.tsa_url as string,
+    hash_algorithm: row.hash_algorithm as string,
+    hashed_message: (row.hashed_message as string).trim(),
+    token_base64: row.token_base64 as string,
     tsa_timestamp: row.tsa_timestamp instanceof Date
       ? row.tsa_timestamp.toISOString()
-      : row.tsa_timestamp,
-    tsa_serial_number: row.tsa_serial_number,
+      : row.tsa_timestamp as string,
+    tsa_serial_number: row.tsa_serial_number as string | null,
   };
+}
+
+/**
+ * Bulk-fetch timestamp tokens for multiple anchors in a single query.
+ * Returns a map keyed by "l2:<id>" or "l1:<id>", value is null when absent.
+ */
+export async function getTimestampsForAnchors(
+  l2Ids: string[],
+  l1Ids: string[],
+): Promise<Map<string, TimestampToken | null>> {
+  const tsMap = new Map<string, TimestampToken | null>();
+  for (const id of l2Ids) tsMap.set(`l2:${id}`, null);
+  for (const id of l1Ids) tsMap.set(`l1:${id}`, null);
+
+  if (l2Ids.length === 0 && l1Ids.length === 0) return tsMap;
+
+  const result = await pool.query(
+    `SELECT anchor_type, anchor_id,
+            tsa_url, hash_algorithm, hashed_message, token_base64, tsa_timestamp, tsa_serial_number
+     FROM rfc3161_timestamps
+     WHERE (anchor_type = 'l2' AND anchor_id = ANY($1))
+        OR (anchor_type = 'l1' AND anchor_id = ANY($2))`,
+    [l2Ids.length > 0 ? l2Ids : ["00000000-0000-0000-0000-000000000000"],
+     l1Ids.length > 0 ? l1Ids : ["00000000-0000-0000-0000-000000000000"]],
+  );
+
+  for (const row of result.rows) {
+    tsMap.set(`${row.anchor_type}:${row.anchor_id}`, rowToToken(row));
+  }
+
+  return tsMap;
 }

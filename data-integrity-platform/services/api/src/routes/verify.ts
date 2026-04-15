@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { config } from "../config";
 import { AppError } from "../middleware/error";
 import multer from "multer";
-import * as fs from "fs";
+import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
 import { clientProofSchema } from "../schemas/verify.schema";
@@ -111,9 +111,7 @@ async function verifyRootOnChain(
 
 function cleanupTempFile(filePath: string | undefined): void {
   if (!filePath) return;
-  fs.unlink(filePath, () => {
-    /* ignore errors — best-effort cleanup */
-  });
+  fs.unlink(filePath).catch(() => { /* ignore errors — best-effort cleanup */ });
 }
 
 // ── Deprecation message ─────────────────────────────────────
@@ -137,8 +135,8 @@ router.post(
       let rawBody: unknown;
 
       if (req.file) {
-        // Multipart upload — read JSON from temp file
-        const fileContent = fs.readFileSync(req.file.path, "utf-8");
+        // Multipart upload — read JSON from temp file (async, non-blocking)
+        const fileContent = await fs.readFile(req.file.path, "utf-8");
         try {
           rawBody = JSON.parse(fileContent);
         } catch {

@@ -1,9 +1,9 @@
-import fs from "fs";
+import { promises as fs } from "fs";
 import path from "path";
 import { pool } from "../db/client";
 import { config } from "../config";
 import { hashUtf8, getAlgorithmDescriptor } from "../shared/hash";
-import { getTimestampForAnchor } from "./timestamp.service";
+import { getTimestampsForAnchors } from "./timestamp.service";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -239,18 +239,8 @@ async function generateClientProof(
     }
   }
 
-  // 7. Fetch RFC 3161 timestamps
-  const tsMap = new Map<string, Awaited<ReturnType<typeof getTimestampForAnchor>>>();
-  const allAnchors: Array<{ type: "l2" | "l1"; id: string }> = [
-    ...l2AnchorIds.map((id) => ({ type: "l2" as const, id })),
-    ...l1AnchorIds.map((id) => ({ type: "l1" as const, id })),
-  ];
-  await Promise.all(
-    allAnchors.map(async ({ type, id }) => {
-      const ts = await getTimestampForAnchor(type, id);
-      tsMap.set(`${type}:${id}`, ts);
-    }),
-  );
+  // 7. Fetch RFC 3161 timestamps — single bulk query instead of N+1
+  const tsMap = await getTimestampsForAnchors(l2AnchorIds, l1AnchorIds);
 
   // 8. Build client_proof JSON
 
@@ -382,10 +372,10 @@ async function generateClientProof(
     throw new Error(`Invalid client_id for file system use: "${clientId}"`);
   }
   const outDir = path.join(config.proofDir, "client", clientId);
-  fs.mkdirSync(outDir, { recursive: true });
+  await fs.mkdir(outDir, { recursive: true });
   const filePath = path.join(outDir, `${jobId}.json`);
   const content = JSON.stringify(clientProof, null, 2);
-  fs.writeFileSync(filePath, content, "utf-8");
+  await fs.writeFile(filePath, content, "utf-8");
 
   // 10. Compute hash and size
   const fileHash = hashUtf8(content);
