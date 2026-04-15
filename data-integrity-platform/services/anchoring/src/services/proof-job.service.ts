@@ -377,7 +377,10 @@ async function generateClientProof(
     },
   };
 
-  // 9. Write file
+  // 9. Write file — validate clientId to prevent path traversal
+  if (!/^[a-zA-Z0-9_\-.]{1,100}$/.test(clientId)) {
+    throw new Error(`Invalid client_id for file system use: "${clientId}"`);
+  }
   const outDir = path.join(config.proofDir, "client", clientId);
   fs.mkdirSync(outDir, { recursive: true });
   const filePath = path.join(outDir, `${jobId}.json`);

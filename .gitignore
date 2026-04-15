@@ -28,3 +28,6 @@ proofs/
 
 # Docker volumes
 pgdata/
+
+# Claude files
+claude/

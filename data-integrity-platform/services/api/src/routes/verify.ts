@@ -11,6 +11,7 @@ import {
   recalculateDataHash,
   rebuildRootFromProof,
 } from "../utils/verification";
+import { anchoringHeaders } from "../utils/anchoring-fetch";
 
 const router = Router();
 
@@ -39,10 +40,12 @@ function fileFilter(
   }
 }
 
+const maxUploadBytes = parseInt(process.env.MAX_UPLOAD_SIZE_MB || "50", 10) * 1024 * 1024;
+
 const upload = multer({
   storage,
   fileFilter,
-  limits: { fileSize: 500 * 1024 * 1024 }, // 500MB
+  limits: { fileSize: maxUploadBytes },
 });
 
 // ── Blockchain verification ─────────────────────────────────
@@ -63,7 +66,7 @@ async function verifyRootOnChain(
   try {
     const response = await fetch(`${config.anchoringUrl}/verify-root`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: anchoringHeaders(),
       body: JSON.stringify({ layer, merkle_root: merkleRoot }),
     });
 

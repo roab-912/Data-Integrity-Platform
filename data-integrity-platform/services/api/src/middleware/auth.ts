@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { timingSafeEqual } from "crypto";
 import { pool } from "../db/client";
 import { config } from "../config";
 import { hashKey } from "../utils/api-key";
@@ -10,6 +11,11 @@ declare global {
       isAdmin: boolean;
     }
   }
+}
+
+function safeCompare(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 
 export async function authMiddleware(
@@ -24,8 +30,8 @@ export async function authMiddleware(
     return;
   }
 
-  // Check admin key
-  if (config.adminApiKey && apiKey === config.adminApiKey) {
+  // Check admin key (timing-safe comparison)
+  if (config.adminApiKey && safeCompare(apiKey, config.adminApiKey)) {
     req.clientId = null;
     req.isAdmin = true;
     return next();

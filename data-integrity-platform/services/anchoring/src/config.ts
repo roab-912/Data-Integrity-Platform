@@ -135,6 +135,8 @@ function buildConfig() {
       interval: parseInt(process.env.BLOCKCHAIN_PROCESSOR_INTERVAL || "30000", 10),
       txTimeout: parseInt(process.env.BLOCKCHAIN_TX_TIMEOUT || "600000", 10),
     },
+
+    internalSecret: process.env.ANCHORING_INTERNAL_SECRET || "",
   };
 }
 

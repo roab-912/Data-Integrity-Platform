@@ -1,5 +1,7 @@
 import express from "express";
 import helmet from "helmet";
+import cors from "cors";
+import rateLimit from "express-rate-limit";
 import swaggerUi from "swagger-ui-express";
 import { config } from "./config";
 import { pool } from "./db/client";
@@ -15,15 +17,45 @@ import proofsRouter from "./routes/proofs";
 
 const app = express();
 
-app.use(helmet({ contentSecurityPolicy: false }));
+// ── Security headers ───────────────────────────────────────────
+// CSP disabled only on /docs/* (Swagger UI needs inline scripts)
+app.use("/docs", helmet({ contentSecurityPolicy: false }));
+app.use(helmet());
+
+// ── CORS ───────────────────────────────────────────────────────
+if (config.corsAllowedOrigins) {
+  const allowedOrigins = config.corsAllowedOrigins.split(",").map((o) => o.trim()).filter(Boolean);
+  app.use(cors({ origin: allowedOrigins, methods: ["GET", "POST", "DELETE"], credentials: true }));
+}
+
+// ── Rate limiting ──────────────────────────────────────────────
+const generalLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests, please try again later." },
+});
+
+const verifyLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many verification requests, please try again later." },
+});
+
+app.use("/api/v1", generalLimiter);
+
+// ── Body parsing ───────────────────────────────────────────────
 app.use(express.json({ limit: "1mb" }));
 
-// Documentation
+// ── Documentation ──────────────────────────────────────────────
 app.use("/docs/api", swaggerUi.serve, swaggerUi.setup(openApiDocument));
 app.get("/openapi.json", (_req, res) => res.json(openApiDocument));
 app.use("/docs/algorithm", documentationRouter);
 
-// Health check
+// ── Health check ───────────────────────────────────────────────
 app.get("/health", async (_req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -33,19 +65,23 @@ app.get("/health", async (_req, res) => {
   }
 });
 
-// Public API routes (no auth required)
-app.use("/api/v1/verify", express.json({ limit: "50mb" }), verifyRouter);
+// ── Public routes (no auth) ────────────────────────────────────
+const maxUploadMb = parseInt(process.env.MAX_UPLOAD_SIZE_MB || "50", 10);
+app.use(
+  "/api/v1/verify",
+  verifyLimiter,
+  express.json({ limit: `${maxUploadMb}mb` }),
+  verifyRouter,
+);
 
-// Auth middleware for protected API routes
+// ── Protected routes ───────────────────────────────────────────
 app.use("/api/v1", authMiddleware);
-
-// Protected routes
 app.use("/api/v1/entries", entriesRouter);
 app.use("/api/v1/anchors", anchorsRouter);
 app.use("/api/v1/api-keys", apiKeysRouter);
 app.use("/api/v1/proofs", proofsRouter);
 
-// Error handler
+// ── Error handler ──────────────────────────────────────────────
 app.use(errorHandler);
 
 app.listen(config.port, () => {

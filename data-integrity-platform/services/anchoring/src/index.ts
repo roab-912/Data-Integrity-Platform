@@ -1,4 +1,5 @@
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
+import { timingSafeEqual } from "crypto";
 import { config } from "./config";
 import { pool } from "./db/client";
 import { getTimestampForAnchor } from "./services/timestamp.service";
@@ -15,6 +16,27 @@ import { isAnchoringL2, isAnchoringL1, runAnchorL2, runAnchorL1, setupCronJobs }
 const app = express();
 app.use(express.json());
 
+// ── Internal secret guard ──────────────────────────────────────
+// When ANCHORING_INTERNAL_SECRET is configured, all /trigger/* and
+// /verify-root requests must include a matching X-Internal-Secret header.
+
+function internalSecretMiddleware(req: Request, res: Response, next: NextFunction): void {
+  if (!config.internalSecret) {
+    next();
+    return;
+  }
+  const provided = req.headers["x-internal-secret"] as string | undefined;
+  if (
+    !provided ||
+    provided.length !== config.internalSecret.length ||
+    !timingSafeEqual(Buffer.from(provided), Buffer.from(config.internalSecret))
+  ) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  next();
+}
+
 // ── Health ─────────────────────────────────────────────────────
 
 app.get("/health", async (_req, res) => {
@@ -28,7 +50,7 @@ app.get("/health", async (_req, res) => {
 
 // ── Manual triggers ────────────────────────────────────────────
 
-app.post("/trigger/l2", async (_req, res) => {
+app.post("/trigger/l2", internalSecretMiddleware, async (_req, res) => {
   if (isAnchoringL2()) {
     res.status(409).json({ error: "L2 anchoring already in progress" });
     return;
@@ -42,7 +64,7 @@ app.post("/trigger/l2", async (_req, res) => {
   }
 });
 
-app.post("/trigger/l1", async (_req, res) => {
+app.post("/trigger/l1", internalSecretMiddleware, async (_req, res) => {
   if (isAnchoringL1()) {
     res.status(409).json({ error: "L1 anchoring already in progress" });
     return;
@@ -56,7 +78,7 @@ app.post("/trigger/l1", async (_req, res) => {
   }
 });
 
-app.post("/trigger/retry", async (req, res) => {
+app.post("/trigger/retry", internalSecretMiddleware, async (req, res) => {
   try {
     const layer = req.query.layer as "l2" | "l1" | undefined;
     if (layer && layer !== "l2" && layer !== "l1") {
@@ -102,7 +124,7 @@ app.get("/timestamp/:layer/:anchor_id", async (req, res) => {
   }
 });
 
-app.post("/verify-root", async (req, res) => {
+app.post("/verify-root", internalSecretMiddleware, async (req, res) => {
   try {
     const { layer, merkle_root } = req.body as { layer?: string; merkle_root?: string };
     if (!layer || (layer !== "l2" && layer !== "l1")) {

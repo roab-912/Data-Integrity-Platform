@@ -9,6 +9,7 @@ import {
 } from "../services/anchor.service";
 import { AppError } from "../middleware/error";
 import { isValidUUID } from "../utils/validation";
+import { anchoringHeaders } from "../utils/anchoring-fetch";
 
 const router = Router();
 
@@ -33,7 +34,7 @@ router.post(
     try {
       const response = await fetch(`${config.anchoringUrl}/trigger/l2`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: anchoringHeaders(),
       });
 
       const body = await response.json();
@@ -67,7 +68,7 @@ router.post(
     try {
       const response = await fetch(`${config.anchoringUrl}/trigger/l1`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: anchoringHeaders(),
       });
 
       const body = await response.json();
@@ -213,7 +214,7 @@ router.post(
       const layer = req.query.layer ? `?layer=${req.query.layer}` : "";
       const response = await fetch(`${config.anchoringUrl}/trigger/retry${layer}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: anchoringHeaders(),
       });
 
       const body = await response.json();
