@@ -6,7 +6,9 @@
       "Bash(xargs grep *)",
       "Bash(cat /c/Users/Barbi/Documents/Code/docker_roab/data-integrity-platform/services/db/init/*.sql)",
       "Bash(npm run *)",
-      "Bash(docker compose *)"
+      "Bash(docker compose *)",
+      "Bash(curl -s http://localhost:3000/health)",
+      "Bash(python3 -m json.tool)"
     ]
   }
 }

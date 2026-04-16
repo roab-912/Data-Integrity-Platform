@@ -10,6 +10,7 @@ const router = Router();
 
 const createApiKeySchema = z.object({
   client_id: z.string().min(1, "client_id is required").max(255),
+  monthly_write_limit: z.number().int().positive().default(10000),
 });
 
 const listApiKeysSchema = z.object({
@@ -33,7 +34,7 @@ router.post(
         );
       }
 
-      const { client_id } = parsed.data;
+      const { client_id, monthly_write_limit } = parsed.data;
 
       // Check if client_id already has a key
       const existing = await pool.query(
@@ -48,8 +49,8 @@ router.post(
       const keyHash = hashKey(rawKey);
 
       await pool.query(
-        "INSERT INTO api_keys (client_id, key_hash) VALUES ($1, $2)",
-        [client_id, keyHash],
+        "INSERT INTO api_keys (client_id, key_hash, monthly_write_limit) VALUES ($1, $2, $3)",
+        [client_id, keyHash, monthly_write_limit],
       );
 
       logAuditEvent({ action: "api_key.created", targetType: "api_key", targetId: client_id });
@@ -58,6 +59,7 @@ router.post(
         data: {
           client_id,
           api_key: rawKey,
+          monthly_write_limit,
         },
       });
     } catch (err) {
@@ -88,11 +90,17 @@ router.get(
         client_id: string;
         created_at: Date;
         last_used_at: Date | null;
+        monthly_write_limit: number;
+        writes_this_month: number;
       }>(
-        `SELECT client_id, created_at, last_used_at
-         FROM api_keys
-         WHERE ($1::timestamptz IS NULL OR created_at < $1)
-         ORDER BY created_at DESC
+        `SELECT k.client_id, k.created_at, k.last_used_at, k.monthly_write_limit,
+                COALESCE(u.write_count, 0) AS writes_this_month
+         FROM api_keys k
+         LEFT JOIN api_key_usage u
+           ON u.client_id = k.client_id
+           AND u.year_month = to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM')
+         WHERE ($1::timestamptz IS NULL OR k.created_at < $1)
+         ORDER BY k.created_at DESC
          LIMIT $2`,
         [cursor ?? null, limit + 1],
       );
@@ -107,6 +115,8 @@ router.get(
             client_id: k.client_id,
             created_at: k.created_at,
             last_used_at: k.last_used_at,
+            monthly_write_limit: k.monthly_write_limit,
+            writes_this_month: k.writes_this_month,
           })),
           next_cursor: has_more ? keys[keys.length - 1].created_at : null,
           has_more,

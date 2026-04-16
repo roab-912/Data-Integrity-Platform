@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { createEntry, getEntryById, listEntries } from "../services/entry.service";
+import { checkAndIncrementQuota } from "../services/quota.service";
 import { AppError } from "../middleware/error";
 import { isValidUUID } from "../utils/validation";
 
@@ -51,6 +52,17 @@ router.post(
       // Non-admin clients can only create entries for their own client_id
       if (!req.isAdmin && parsed.data.client_id !== req.clientId) {
         throw new AppError(403, "You can only create entries for your own client_id");
+      }
+
+      // Check and increment monthly write quota (admin writes are exempt)
+      if (!req.isAdmin) {
+        const quota = await checkAndIncrementQuota(parsed.data.client_id);
+        if (!quota.allowed) {
+          throw new AppError(
+            402,
+            `Quota mensuel d'ecritures depasse : ${quota.used}/${quota.limit} ecritures utilisees ce mois-ci.`,
+          );
+        }
       }
 
       const entry = await createEntry(parsed.data.client_id, parsed.data.payload, parsed.data.tags);
