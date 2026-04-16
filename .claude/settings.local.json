@@ -5,7 +5,8 @@
       "Bash(npx tsc *)",
       "Bash(xargs grep *)",
       "Bash(cat /c/Users/Barbi/Documents/Code/docker_roab/data-integrity-platform/services/db/init/*.sql)",
-      "Bash(npm run *)"
+      "Bash(npm run *)",
+      "Bash(docker compose *)"
     ]
   }
 }

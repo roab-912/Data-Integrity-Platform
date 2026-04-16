@@ -36,7 +36,7 @@ if (config.corsAllowedOrigins) {
 // ── Rate limiting ──────────────────────────────────────────────
 const generalLimiter = rateLimit({
   windowMs: 60_000,
-  max: 120,
+  max: config.rateLimitMax,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests, please try again later." },

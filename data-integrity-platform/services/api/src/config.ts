@@ -22,4 +22,5 @@ export const config = {
   adminApiKey,
   corsAllowedOrigins: process.env.CORS_ALLOWED_ORIGINS || "",
   anchoringInternalSecret: process.env.ANCHORING_INTERNAL_SECRET || "",
+  rateLimitMax: parseInt(process.env.RATE_LIMIT_MAX || "120", 10),
 };
