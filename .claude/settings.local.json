@@ -2,7 +2,9 @@
   "permissions": {
     "allow": [
       "Bash(npm install *)",
-      "Bash(npx tsc *)"
+      "Bash(npx tsc *)",
+      "Bash(xargs grep *)",
+      "Bash(cat /c/Users/Barbi/Documents/Code/docker_roab/data-integrity-platform/services/db/init/*.sql)"
     ]
   }
 }

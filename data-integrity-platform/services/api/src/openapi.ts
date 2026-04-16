@@ -962,6 +962,62 @@ export const openApiDocument: OpenAPIV3.Document = {
 
     // ── API Keys ───────────────────────────────────────────────
     "/api/v1/api-keys": {
+      get: {
+        tags: ["API Keys"],
+        summary: "Lister les cles API",
+        description:
+          "Retourne la liste paginee de toutes les cles API existantes (sans exposer les hash). " +
+          "Reservee a la cle admin.\n\n" +
+          "La pagination est basee sur un curseur `created_at` (ordre decroissant).",
+        parameters: [
+          {
+            name: "limit",
+            in: "query",
+            description: "Nombre maximum de cles a retourner (1–200, defaut 50).",
+            schema: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+          },
+          {
+            name: "cursor",
+            in: "query",
+            description: "Curseur de pagination : valeur `created_at` de la derniere cle recue (format ISO 8601).",
+            schema: { type: "string", format: "date-time" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Liste des cles API.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      properties: {
+                        keys: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              client_id: { type: "string", example: "acme-corp" },
+                              created_at: { type: "string", format: "date-time" },
+                              last_used_at: { type: "string", format: "date-time", nullable: true },
+                            },
+                          },
+                        },
+                        next_cursor: { type: "string", format: "date-time", nullable: true },
+                        has_more: { type: "boolean" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Seule la cle admin peut lister les cles API.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
       post: {
         tags: ["API Keys"],
         summary: "Creer une cle API pour un client",
@@ -1015,6 +1071,49 @@ export const openApiDocument: OpenAPIV3.Document = {
           "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
           "403": { description: "Seule la cle admin peut creer des cles API.", content: { "application/json": { schema: errorResponse } } },
           "409": { description: "Une cle API existe deja pour ce client_id.", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    "/api/v1/api-keys/{client_id}": {
+      delete: {
+        tags: ["API Keys"],
+        summary: "Supprimer une cle API",
+        description:
+          "Supprime definitivement la cle API associee a un `client_id`. " +
+          "Reservee a la cle admin. L'action est tracee dans le journal d'audit.",
+        parameters: [
+          {
+            name: "client_id",
+            in: "path",
+            required: true,
+            description: "Identifiant du client dont la cle doit etre supprimee.",
+            schema: { type: "string", example: "acme-corp" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Cle API supprimee avec succes.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      properties: {
+                        message: { type: "string", example: "Cle API supprimee" },
+                        client_id: { type: "string", example: "acme-corp" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": { description: "Cle API manquante ou invalide.", content: { "application/json": { schema: errorResponse } } },
+          "403": { description: "Seule la cle admin peut supprimer des cles API.", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Aucune cle API trouvee pour ce client_id.", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
