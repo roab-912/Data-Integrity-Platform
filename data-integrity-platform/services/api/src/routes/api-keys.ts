@@ -126,7 +126,7 @@ router.delete(
         throw new AppError(403, "Only admin can delete API keys");
       }
 
-      const { client_id } = req.params;
+      const client_id = req.params["client_id"] as string;
       if (!client_id || client_id.trim() === "") {
         throw new AppError(400, "client_id is required");
       }
