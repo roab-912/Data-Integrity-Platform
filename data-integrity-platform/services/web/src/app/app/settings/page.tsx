@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
+import { getEmailVerifiedAt } from "@/lib/users";
 import ChangePasswordForm from "@/components/ChangePasswordForm";
+import DeleteAccountForm from "@/components/DeleteAccountForm";
+import EmailSettings from "@/components/EmailSettings";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Paramètres — Data Integrity Platform" };
 
 export default async function SettingsPage() {
   const user = await requireUser();
+  const emailVerifiedAt = await getEmailVerifiedAt(user.id);
 
   return (
     <div>
@@ -28,8 +32,31 @@ export default async function SettingsPage() {
       </section>
 
       <section className="card" style={{ marginTop: "1rem" }}>
+        <h2 style={{ fontSize: "1.1rem", marginTop: 0 }}>Adresse e-mail</h2>
+        <EmailSettings email={user.email} verified={emailVerifiedAt !== null} />
+      </section>
+
+      <section className="card" style={{ marginTop: "1rem" }}>
         <h2 style={{ fontSize: "1.1rem", marginTop: 0 }}>Changer de mot de passe</h2>
         <ChangePasswordForm />
+      </section>
+
+      <section className="card" style={{ marginTop: "1rem" }}>
+        <h2 style={{ fontSize: "1.1rem", marginTop: 0 }}>Mes données</h2>
+        <p className="muted" style={{ marginTop: 0, fontSize: "0.9rem" }}>
+          Téléchargez l&apos;ensemble des données que nous détenons sur vous (profil, abonnement,
+          écritures et preuves) au format JSON — droit d&apos;accès et de portabilité (RGPD).
+        </p>
+        <a href="/api/account/export" download className="btn btn-ghost btn-sm">
+          Exporter mes données (JSON)
+        </a>
+      </section>
+
+      <section className="card" style={{ marginTop: "1rem", borderColor: "var(--danger)" }}>
+        <h2 style={{ fontSize: "1.1rem", marginTop: 0, color: "var(--danger)" }}>
+          Supprimer mon compte
+        </h2>
+        <DeleteAccountForm isAdmin={user.role === "admin"} />
       </section>
     </div>
   );

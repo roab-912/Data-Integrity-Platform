@@ -121,6 +121,13 @@ h1, h2, h3 {
   border-color: var(--accent);
   color: var(--fg);
 }
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+.btn-danger:hover:not(:disabled) {
+  opacity: 0.9;
+}
 .btn-sm {
   padding: 0.4rem 0.8rem;
   font-size: 0.85rem;

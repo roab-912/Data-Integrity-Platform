@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createUser, EmailTakenError } from "@/lib/users";
 import { createSession } from "@/lib/session";
+import { issueEmailVerification } from "@/lib/email-verification";
 import { credentialsSchema, formatZodError } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ export async function POST(req: NextRequest) {
   try {
     const user = await createUser(parsed.data.email, parsed.data.password);
     await createSession(user.id);
+    // Fire off an e-mail verification link (best-effort, non-blocking).
+    await issueEmailVerification(user.id, user.email).catch(() => {});
     return NextResponse.json({ data: { user } }, { status: 201 });
   } catch (err) {
     if (err instanceof EmailTakenError) {

@@ -11,6 +11,10 @@ const UUID_RE =
 
 /** Creates a DB-backed session and sets the httpOnly session cookie. */
 export async function createSession(userId: string): Promise<void> {
+  // Data minimization: drop expired sessions (cheap, indexed) so we don't
+  // retain authentication records past their useful life.
+  await pool.query("DELETE FROM sessions WHERE expires_at < NOW()");
+
   const res = await pool.query<{ id: string; expires_at: Date }>(
     `INSERT INTO sessions (user_id, expires_at)
      VALUES ($1, NOW() + interval '${SESSION_TTL}')
@@ -39,7 +43,7 @@ export async function getSessionUser(): Promise<User | null> {
     `SELECT u.id, u.email, u.role, u.client_id
      FROM sessions s
      JOIN users u ON u.id = s.user_id
-     WHERE s.id = $1 AND s.expires_at > NOW()`,
+     WHERE s.id = $1 AND s.expires_at > NOW() AND u.deleted_at IS NULL`,
     [sid],
   );
   return res.rows[0] ?? null;

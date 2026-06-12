@@ -8,6 +8,11 @@ export const credentialsSchema = z.object({
     .max(200),
 });
 
+export const changeEmailSchema = z.object({
+  new_email: z.string().trim().toLowerCase().email("Adresse email invalide"),
+  password: z.string().min(1, "Mot de passe requis"),
+});
+
 export const changePasswordSchema = z.object({
   current_password: z.string().min(1, "Mot de passe actuel requis"),
   new_password: z

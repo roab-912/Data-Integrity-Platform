@@ -8,7 +8,8 @@ export type AuditAction =
   | "api_key.deleted"
   | "anchor.trigger_l2"
   | "anchor.trigger_l1"
-  | "anchor.retry_blockchain";
+  | "anchor.retry_blockchain"
+  | "client.erased";
 
 interface AuditEvent {
   action: AuditAction;
@@ -18,8 +19,12 @@ interface AuditEvent {
   metadata?: Record<string, unknown>;
 }
 
+// Retention window for the admin audit log (RGPD — limitation de conservation).
+const AUDIT_RETENTION_MONTHS = Number(process.env.AUDIT_RETENTION_MONTHS || "12");
+
 /**
  * Fire-and-forget audit log write. Failures are logged but never bubble up.
+ * Opportunistically purges entries older than the retention window.
  */
 export function logAuditEvent(event: AuditEvent): void {
   pool
@@ -34,7 +39,13 @@ export function logAuditEvent(event: AuditEvent): void {
         event.metadata ? JSON.stringify(event.metadata) : null,
       ],
     )
+    .then(() =>
+      pool.query(
+        "DELETE FROM admin_audit_log WHERE created_at < NOW() - make_interval(months => $1)",
+        [AUDIT_RETENTION_MONTHS],
+      ),
+    )
     .catch((err) => {
-      logger.error({ err, event }, "Failed to write audit log entry");
+      logger.error({ err, event }, "Failed to write/prune audit log entry");
     });
 }

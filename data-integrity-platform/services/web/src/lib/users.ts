@@ -45,7 +45,7 @@ export async function getUserByEmail(
 ): Promise<(User & { password_hash: string }) | null> {
   const res = await pool.query<User & { password_hash: string }>(
     `SELECT id, email, role, client_id, password_hash
-     FROM users WHERE email = $1`,
+     FROM users WHERE email = $1 AND deleted_at IS NULL`,
     [email],
   );
   return res.rows[0] ?? null;
@@ -68,4 +68,31 @@ export async function updateUserPassword(
     passwordHash,
     id,
   ]);
+}
+
+/**
+ * Changes a user's e-mail and resets its verification status. Throws
+ * EmailTakenError if the address is already used by another account.
+ */
+export async function updateUserEmail(id: string, newEmail: string): Promise<void> {
+  try {
+    await pool.query(
+      "UPDATE users SET email = $1, email_verified_at = NULL WHERE id = $2",
+      [newEmail, id],
+    );
+  } catch (err) {
+    if ((err as { code?: string }).code === "23505") {
+      throw new EmailTakenError();
+    }
+    throw err;
+  }
+}
+
+/** Returns when the user's current e-mail was verified, or null if unverified. */
+export async function getEmailVerifiedAt(userId: string): Promise<Date | null> {
+  const res = await pool.query<{ email_verified_at: Date | null }>(
+    "SELECT email_verified_at FROM users WHERE id = $1",
+    [userId],
+  );
+  return res.rows[0]?.email_verified_at ?? null;
 }

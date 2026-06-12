@@ -1,3 +1,4 @@
+import Link from "next/link";
 import AuthForm from "@/components/AuthForm";
 import PublicHeader from "@/components/PublicHeader";
 
@@ -18,6 +19,10 @@ export default function SignupPage() {
             </>
           }
         />
+        <p className="muted" style={{ fontSize: "0.8rem", marginTop: "1rem", textAlign: "center" }}>
+          En créant un compte, vous reconnaissez avoir pris connaissance de notre{" "}
+          <Link href="/privacy">politique de confidentialité</Link>.
+        </p>
       </main>
     </div>
   );

@@ -23,7 +23,7 @@ CREATE TABLE plans (
 CREATE TABLE users (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email             CITEXT UNIQUE NOT NULL,               -- insensible à la casse
-    password_hash     TEXT NOT NULL,                        -- argon2id
+    password_hash     TEXT NOT NULL,                        -- scrypt (cf. services/web/src/lib/password.ts)
     role              VARCHAR(20) NOT NULL DEFAULT 'user'
                         CHECK (role IN ('user', 'admin')),
     client_id         VARCHAR(255) UNIQUE,                  -- identité côté API d'intégrité

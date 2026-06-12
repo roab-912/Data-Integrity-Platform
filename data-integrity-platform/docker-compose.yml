@@ -38,7 +38,8 @@ services:
       db:
         condition: service_healthy
     volumes:
-      - proof-data:/data/proofs:ro
+      # rw so account erasure can delete a client's proof files (read for downloads).
+      - proof-data:/data/proofs
     networks:
       - internal
 
