@@ -6,6 +6,7 @@ import { pool } from "../db/client";
 import { AppError } from "../middleware/error";
 import { hashUtf8 } from "../shared/hash";
 import { isValidUUID } from "../utils/validation";
+import { checkAndIncrementProofQuota } from "../services/quota.service";
 
 const router = Router();
 
@@ -78,6 +79,17 @@ router.post(
         clientId = parsed.data.client_id;
       } else {
         clientId = req.clientId!;
+      }
+
+      // Enforce the monthly proof-generation quota (admin requests are exempt).
+      if (!req.isAdmin) {
+        const quota = await checkAndIncrementProofQuota(clientId);
+        if (!quota.allowed) {
+          throw new AppError(
+            402,
+            `Quota mensuel de preuves depasse : ${quota.used}/${quota.limit} preuves generees ce mois-ci.`,
+          );
+        }
       }
 
       const filters: Record<string, unknown> = { client_id: clientId };

@@ -21,6 +21,7 @@ interface ProofJobRow {
   id: string;
   client_id: string;
   filters: ProofJobFilters;
+  created_at: Date;
 }
 
 // ── Worker state ───────────────────────────────────────────────
@@ -64,7 +65,7 @@ async function processNextJob(): Promise<void> {
     await client.query("BEGIN");
 
     const res = await client.query<ProofJobRow>(
-      `SELECT id, client_id, filters
+      `SELECT id, client_id, filters, created_at
        FROM proof_jobs
        WHERE status = 'pending'
        ORDER BY created_at ASC
@@ -97,6 +98,25 @@ async function processNextJob(): Promise<void> {
   // Step 2: Generate the proof file
   try {
     const result = await generateClientProof(job.id, job.client_id, job.filters);
+
+    // No matching entries → this is not an error and shouldn't surface as a
+    // failed attempt or count against the monthly proof quota. Refund the quota
+    // (incremented at job creation) and drop the job entirely.
+    if (result === null) {
+      const yearMonth = job.created_at.toISOString().slice(0, 7); // 'YYYY-MM'
+      await pool.query(
+        `UPDATE api_key_usage
+         SET proof_count = GREATEST(proof_count - 1, 0)
+         WHERE client_id = $1 AND year_month = $2`,
+        [job.client_id, yearMonth],
+      );
+      await pool.query(`DELETE FROM proof_jobs WHERE id = $1`, [job.id]);
+      logger.info(
+        { jobId: job.id, clientId: job.client_id },
+        "Proof job had no matching entries — discarded, quota refunded",
+      );
+      return;
+    }
 
     await pool.query(
       `UPDATE proof_jobs
@@ -176,12 +196,13 @@ async function generateClientProof(
   jobId: string,
   clientId: string,
   filters: ProofJobFilters,
-): Promise<{ filePath: string; fileHash: string; fileSize: number; entriesCount: number }> {
+): Promise<{ filePath: string; fileHash: string; fileSize: number; entriesCount: number } | null> {
   // 1. Query entries
   const entries = await queryEntries(filters);
 
+  // No matching entries: signal "empty" (null) to the caller rather than erroring.
   if (entries.length === 0) {
-    throw new Error("No matching entries found");
+    return null;
   }
 
   // 2. Collect unique L2 anchor IDs

@@ -1,0 +1,43 @@
+import Link from "next/link";
+import { requireUser } from "@/lib/auth";
+import NavLink from "@/components/NavLink";
+import LogoutButton from "@/components/LogoutButton";
+import SettingsMenu from "@/components/SettingsMenu";
+import AdminLink from "@/components/AdminLink";
+
+export default async function AppLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const user = await requireUser();
+
+  return (
+    <div style={{ minHeight: "100vh" }}>
+      <header className="nav">
+        <div className="nav-links">
+          <Link href="/" className="brand">
+            <span className="brand-dot" />
+            Data Integrity
+          </Link>
+          <NavLink href="/app" exact>Dashboard</NavLink>
+          <NavLink href="/app/entries">Écritures</NavLink>
+          <NavLink href="/app/proofs">Preuves</NavLink>
+          <NavLink href="/app/billing">Facturation</NavLink>
+        </div>
+        <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+          <Link href="/" className="btn btn-ghost btn-sm" title="Retour à l'accueil">
+            ← Accueil
+          </Link>
+          {user.role === "admin" && <AdminLink />}
+          <span className="muted" style={{ fontSize: "0.85rem" }}>{user.email}</span>
+          <SettingsMenu />
+          <LogoutButton />
+        </div>
+      </header>
+      <main style={{ maxWidth: 980, margin: "0 auto", padding: "2.25rem 1.5rem" }}>
+        {children}
+      </main>
+    </div>
+  );
+}

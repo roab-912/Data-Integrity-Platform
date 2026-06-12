@@ -42,6 +42,38 @@ services:
     networks:
       - internal
 
+  web:
+    build:
+      context: .
+      dockerfile: services/web/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "3002"
+      DATABASE_URL: postgresql://integrity:integrity@db:5432/integrity
+      API_BASE_URL: http://api:3000
+      APP_URL: ${APP_URL:-http://localhost:3002}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-contact@data-integrity.local}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY is required — set it in your .env file}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY is required — 32-byte base64 key}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+    ports:
+      - "3002:3002"
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3002/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
   anchoring:
     build:
       context: .

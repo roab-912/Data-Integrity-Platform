@@ -1,0 +1,8 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.env
+.env.local
+# Verifier binaries are build artifacts (produced by tools/verifier/build.sh)
+public/download/

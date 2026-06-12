@@ -1,0 +1,34 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createUser, EmailTakenError } from "@/lib/users";
+import { createSession } from "@/lib/session";
+import { credentialsSchema, formatZodError } from "@/lib/validation";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(req: NextRequest) {
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "JSON invalide" }, { status: 400 });
+  }
+
+  const parsed = credentialsSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
+  }
+
+  try {
+    const user = await createUser(parsed.data.email, parsed.data.password);
+    await createSession(user.id);
+    return NextResponse.json({ data: { user } }, { status: 201 });
+  } catch (err) {
+    if (err instanceof EmailTakenError) {
+      return NextResponse.json(
+        { error: "Un compte existe déjà avec cette adresse email" },
+        { status: 409 },
+      );
+    }
+    throw err;
+  }
+}

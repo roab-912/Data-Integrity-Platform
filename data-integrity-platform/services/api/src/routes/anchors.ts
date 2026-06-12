@@ -25,6 +25,7 @@ router.use((req: Request, _res: Response, next: NextFunction) => {
 const listAnchorsSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   cursor: z.string().optional(),
+  order: z.enum(["asc", "desc"]).default("asc"),
 });
 
 // ── L2 Trigger ─────────────────────────────────────────────────

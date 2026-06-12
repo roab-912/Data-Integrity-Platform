@@ -3,6 +3,8 @@ import { logger } from "../utils/logger";
 
 export type AuditAction =
   | "api_key.created"
+  | "api_key.updated"
+  | "api_key.rotated"
   | "api_key.deleted"
   | "anchor.trigger_l2"
   | "anchor.trigger_l1"
