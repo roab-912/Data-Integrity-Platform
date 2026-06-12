@@ -1,0 +1,11 @@
+# Build context is the repo root (docker-compose `context: .`).
+# Each service Dockerfile installs deps and builds from source, so keep
+# local build artifacts out of the context (faster, avoids stale overwrites).
+**/node_modules
+**/.next
+**/dist
+**/.git
+**/npm-debug.log
+**/*.tsbuildinfo
+**/.env
+**/.env.local

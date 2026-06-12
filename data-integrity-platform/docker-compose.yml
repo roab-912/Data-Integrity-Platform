@@ -1,0 +1,120 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: integrity
+      POSTGRES_PASSWORD: integrity
+      POSTGRES_DB: integrity
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./services/db/init:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U integrity -d integrity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://integrity:integrity@db:5432/integrity
+      PORT: "3000"
+      NODE_ENV: development
+      ANCHORING_URL: http://anchoring:3001
+      HASH_ALGORITHM: ${HASH_ALGORITHM:-keccak-256}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY is required — set it in your .env file}
+      ANCHORING_INTERNAL_SECRET: ${ANCHORING_INTERNAL_SECRET:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - proof-data:/data/proofs:ro
+    networks:
+      - internal
+
+  web:
+    build:
+      context: .
+      dockerfile: services/web/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "3002"
+      DATABASE_URL: postgresql://integrity:integrity@db:5432/integrity
+      API_BASE_URL: http://api:3000
+      APP_URL: ${APP_URL:-http://localhost:3002}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-contact@data-integrity.local}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY is required — set it in your .env file}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY is required — 32-byte base64 key}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+    ports:
+      - "3002:3002"
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3002/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  anchoring:
+    build:
+      context: .
+      dockerfile: services/anchoring/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://integrity:integrity@db:5432/integrity
+      PORT: "3001"
+      HASH_ALGORITHM: ${HASH_ALGORITHM:-keccak-256}
+      L2_RPC_URL: ${L2_RPC_URL:-}
+      L2_PRIVATE_KEY: ${L2_PRIVATE_KEY:-}
+      L2_CHAIN: ${L2_CHAIN:-ethereum sepolia}
+      L2_CHAIN_ID: ${L2_CHAIN_ID:-11155111}
+      L2_CONTRACT_ADDRESS: ${L2_CONTRACT_ADDRESS:-}
+      L2_CRON_ENABLED: ${L2_CRON_ENABLED:-true}
+      L2_CRON_SCHEDULE: ${L2_CRON_SCHEDULE:-0 * * * *}
+      L1_RPC_URL: ${L1_RPC_URL:-}
+      L1_PRIVATE_KEY: ${L1_PRIVATE_KEY:-}
+      L1_CHAIN: ${L1_CHAIN:-ethereum sepolia}
+      L1_CHAIN_ID: ${L1_CHAIN_ID:-11155111}
+      L1_CONTRACT_ADDRESS: ${L1_CONTRACT_ADDRESS:-}
+      L1_CRON_ENABLED: ${L1_CRON_ENABLED:-true}
+      L1_CRON_SCHEDULE: ${L1_CRON_SCHEDULE:-0 3 * * *}
+      BLOCKCHAIN_PROCESSOR_INTERVAL: ${BLOCKCHAIN_PROCESSOR_INTERVAL:-30000}
+      BLOCKCHAIN_TX_TIMEOUT: ${BLOCKCHAIN_TX_TIMEOUT:-600000}
+      TSA_ENABLED: ${TSA_ENABLED:-true}
+      TSA_URL: ${TSA_URL:-https://freetsa.org/tsr}
+      TSA_TIMEOUT_MS: ${TSA_TIMEOUT_MS:-15000}
+      TSA_RETRY_COUNT: ${TSA_RETRY_COUNT:-3}
+      ANCHORING_INTERNAL_SECRET: ${ANCHORING_INTERNAL_SECRET:-}
+    volumes:
+      - proof-data:/data/proofs
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+  proof-data:
+
+networks:
+  internal:
+    driver: bridge

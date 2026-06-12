@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install *)",
+      "Bash(npx tsc *)",
+      "Bash(xargs grep *)",
+      "Bash(cat /c/Users/Barbi/Documents/Code/docker_roab/data-integrity-platform/services/db/init/*.sql)",
+      "Bash(npm run *)",
+      "Bash(docker compose *)",
+      "Bash(curl -s http://localhost:3000/health)",
+      "Bash(python3 -m json.tool)",
+      "Bash(docker version *)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" http://localhost:3000/health)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" http://localhost:3000/)",
+      "Read(//c/c/Users/Barbi/Documents/Code/GitHub/**)",
+      "Read(//c/c/Users/Barbi/Documents/Code/GitHub/Data-Integrity-Platform/**)",
+      "Bash(openssl rand *)",
+      "Bash(echo \"APP_ENCRYPTION_KEY=$\\(openssl rand -base64 32\\)\")",
+      "Bash(echo \"SESSION_SECRET=$\\(openssl rand -base64 48\\)\")",
+      "Bash(curl -s -o /dev/null -w \"root HTTP %{http_code}\\\\n\" http://localhost:3002/)",
+      "Bash(curl -s -w \"\\\\nhealth HTTP %{http_code}\\\\n\" http://localhost:3002/api/health)",
+      "Bash(curl -s -X POST http://localhost:3000/api/v1/api-keys -H 'x-api-key: jpA7bBDTghjsMuez-Ybwc298fRrJCBrOtIbzXXB9ALu-lgQgIQ1WlOxavC-GhO9X' -H 'Content-Type: application/json' -d '{\"client_id\":\"phase0-test\",\"monthly_write_limit\":500}')",
+      "Bash(curl -s -X PATCH http://localhost:3000/api/v1/api-keys/phase0-test -H 'x-api-key: jpA7bBDTghjsMuez-Ybwc298fRrJCBrOtIbzXXB9ALu-lgQgIQ1WlOxavC-GhO9X' -H 'Content-Type: application/json' -d '{\"monthly_write_limit\":12345}')",
+      "Bash(curl -s -o /dev/null -w 'HTTP %{http_code}\\\\n' -X PATCH http://localhost:3000/api/v1/api-keys/does-not-exist -H 'x-api-key: jpA7bBDTghjsMuez-Ybwc298fRrJCBrOtIbzXXB9ALu-lgQgIQ1WlOxavC-GhO9X' -H 'Content-Type: application/json' -d '{\"monthly_write_limit\":1}')",
+      "Bash(curl -s http://localhost:3000/api/v1/admin/stats -H 'x-api-key: jpA7bBDTghjsMuez-Ybwc298fRrJCBrOtIbzXXB9ALu-lgQgIQ1WlOxavC-GhO9X')",
+      "Bash(curl -s -o /dev/null -w 'HTTP %{http_code}\\\\n' http://localhost:3000/api/v1/admin/stats -H 'x-api-key: dip_fake')",
+      "PowerShell(docker run *)",
+      "Bash(mkdir -p /tmp/proofcheck)",
+      "Bash(curl -s http://localhost:3000/api/v1/proofs/jobs/__TRACKED_VAR__/download -H 'x-api-key: __TRACKED_VAR__' -o /tmp/proofcheck/proof.json)",
+      "Bash(sed -n 's/.*\"type\":\"\\\\\\([^\"]*\\\\\\)\".*/\\\\1/p' /tmp/proofcheck/proof.json)",
+      "Bash(echo \"proof size: $\\(wc -c < /tmp/proofcheck/proof.json\\) bytes ; type: $\\(sed -n 's/.*\"type\":\"\\\\\\([^\"]*\\\\\\)\".*/\\\\1/p' /tmp/proofcheck/proof.json)",
+      "Bash(cd *)"
+    ]
+  }
+}

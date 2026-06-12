@@ -1,0 +1,25 @@
+import Link from "next/link";
+import VerifyWidget from "@/components/VerifyWidget";
+import PublicHeader from "@/components/PublicHeader";
+
+export const metadata = { title: "Vérifier une preuve — Data Integrity Platform" };
+
+export default function VerifyPage() {
+  return (
+    <div>
+      <PublicHeader />
+      <main style={{ maxWidth: 680, margin: "0 auto", padding: "3rem 1.5rem" }}>
+        <h1 style={{ fontSize: "2rem" }}>Vérifier une preuve</h1>
+      <p style={{ color: "var(--muted)" }}>
+        Déposez un fichier de preuve <code>client_proof.json</code> pour vérifier son
+        intégrité cryptographique et son ancrage on-chain. Vous pouvez aussi vérifier
+        hors-ligne avec le{" "}
+        <Link href="/download">vérificateur téléchargeable</Link>.
+      </p>
+        <div style={{ marginTop: "2rem" }}>
+          <VerifyWidget />
+        </div>
+      </main>
+    </div>
+  );
+}

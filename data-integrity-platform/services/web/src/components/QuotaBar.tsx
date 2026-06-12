@@ -1,0 +1,25 @@
+interface Props {
+  used: number;
+  limit: number;
+  label?: string;
+}
+
+/** Simple monthly-quota progress bar (server component, no interactivity). */
+export default function QuotaBar({ used, limit, label = "Écritures ce mois-ci" }: Props) {
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  const color = pct >= 100 ? "#ff6b6b" : pct >= 80 ? "#ffd43b" : "var(--accent)";
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginBottom: "0.35rem" }}>
+        <span style={{ color: "var(--muted)" }}>{label}</span>
+        <span>
+          {used.toLocaleString("fr-FR")} / {limit.toLocaleString("fr-FR")}
+        </span>
+      </div>
+      <div style={{ height: 8, background: "var(--surface-2)", borderRadius: 999, overflow: "hidden" }}>
+        <div style={{ width: `${pct}%`, height: "100%", background: color }} />
+      </div>
+    </div>
+  );
+}
