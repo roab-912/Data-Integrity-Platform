@@ -51,7 +51,7 @@ export default function SettingsMenu() {
             <span style={{ padding: "0.4rem 0.6rem 0.2rem", fontSize: "0.72rem", textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--muted)" }}>
               Paramètres
             </span>
-            <MenuLink href="/app/api-key" onClick={() => setOpen(false)}>Clé API</MenuLink>
+            <MenuLink href="/app/api-key" onClick={() => setOpen(false)}>API</MenuLink>
             <MenuLink href="/app/settings" onClick={() => setOpen(false)}>Changer le mot de passe</MenuLink>
           </div>
         </>

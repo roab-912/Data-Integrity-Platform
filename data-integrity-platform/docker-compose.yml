@@ -59,6 +59,8 @@ services:
       DATABASE_URL: postgresql://integrity:integrity@db:5432/integrity
       API_BASE_URL: http://api:3000
       APP_URL: ${APP_URL:-http://localhost:3002}
+      # Public, browser-reachable base URL of the core API (shown in the API explorer / cURL snippets).
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-contact@data-integrity.local}
       ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY is required — set it in your .env file}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY is required — 32-byte base64 key}
