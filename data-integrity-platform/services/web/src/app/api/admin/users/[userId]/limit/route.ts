@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Adjusts a user's monthly write limit on the core API (admin action). */
+/** Adjusts a user's monthly write and/or proof limits on the core API (admin action). */
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ userId: string }> },
@@ -21,11 +21,38 @@ export async function POST(
     return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
   }
 
-  const body = (await req.json().catch(() => ({}))) as { monthly_write_limit?: unknown };
-  const limit = Number(body.monthly_write_limit);
-  if (!Number.isInteger(limit) || limit < 1) {
+  const body = (await req.json().catch(() => ({}))) as {
+    monthly_write_limit?: unknown;
+    monthly_proof_limit?: unknown;
+  };
+
+  const patch: { monthly_write_limit?: number; monthly_proof_limit?: number } = {};
+
+  if (body.monthly_write_limit !== undefined) {
+    const limit = Number(body.monthly_write_limit);
+    if (!Number.isInteger(limit) || limit < 1) {
+      return NextResponse.json(
+        { error: "monthly_write_limit doit être un entier ≥ 1" },
+        { status: 400 },
+      );
+    }
+    patch.monthly_write_limit = limit;
+  }
+
+  if (body.monthly_proof_limit !== undefined) {
+    const limit = Number(body.monthly_proof_limit);
+    if (!Number.isInteger(limit) || limit < 1) {
+      return NextResponse.json(
+        { error: "monthly_proof_limit doit être un entier ≥ 1" },
+        { status: 400 },
+      );
+    }
+    patch.monthly_proof_limit = limit;
+  }
+
+  if (Object.keys(patch).length === 0) {
     return NextResponse.json(
-      { error: "monthly_write_limit doit être un entier ≥ 1" },
+      { error: "Fournir monthly_write_limit et/ou monthly_proof_limit" },
       { status: 400 },
     );
   }
@@ -38,9 +65,9 @@ export async function POST(
   try {
     await apiAdminFetch(`/api/v1/api-keys/${encodeURIComponent(clientId)}`, {
       method: "PATCH",
-      body: JSON.stringify({ monthly_write_limit: limit }),
+      body: JSON.stringify(patch),
     });
-    return NextResponse.json({ data: { monthly_write_limit: limit } });
+    return NextResponse.json({ data: patch });
   } catch (err) {
     return errorToResponse(err);
   }

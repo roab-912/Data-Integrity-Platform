@@ -321,9 +321,10 @@ def detect_algo(proof: dict) -> str:
 #   statut ∈ {"ok", "fail", "warn", "info"}
 # ─────────────────────────────────────────────────────────────────────
 
-def verify_proof(proof: dict, rpc_urls, do_onchain: bool, emit):
+def verify_proof(proof: dict, rpc_urls, do_onchain: bool, emit, original_file_path=None):
     """Vérifie une preuve. `rpc_urls` est une liste d'URL RPC (L1 et L2) ;
     chaque ancre est routée vers celle dont le chain_id correspond.
+    `original_file_path`, si fourni, est confronté aux écritures de type fichier.
     `emit(status, text)` est appelé pour chaque ligne au fil de l'eau."""
     overall_ok = True
 
@@ -367,7 +368,11 @@ def verify_proof(proof: dict, rpc_urls, do_onchain: bool, emit):
             emit("fail", f"  [{short}] preuve Merkle L2 invalide — racine {computed} ≠ {root}")
             overall_ok = False
             continue
-        emit("ok", f"  [{short}] data_hash OK  +  inclusion L2 OK")
+        payload = e.get("payload")
+        if isinstance(payload, dict) and payload.get("type") == "file":
+            emit("ok", f"  [{short}] data_hash OK  +  inclusion L2 OK  ·  fichier « {payload.get('filename', '?')} »")
+        else:
+            emit("ok", f"  [{short}] data_hash OK  +  inclusion L2 OK")
         entries_ok += 1
     emit("info", f"  → {entries_ok}/{len(entries)} écriture(s) vérifiée(s)")
 
@@ -415,6 +420,38 @@ def verify_proof(proof: dict, rpc_urls, do_onchain: bool, emit):
             emit("warn", f"  Signature non vérifiée : {exc}")
     else:
         emit("info", "▸ Étape 4 — Aucune signature dans la preuve (ignoré)")
+
+    # Étape : correspondance d'un fichier original avec une écriture de type fichier
+    file_entries = [
+        e for e in entries
+        if isinstance(e.get("payload"), dict) and e["payload"].get("type") == "file"
+    ]
+    if original_file_path:
+        emit("info", "▸ Fichier original — correspondance avec une écriture ancrée")
+        if not file_entries:
+            emit("warn", "  La preuve ne contient aucune écriture de type fichier")
+        else:
+            try:
+                with open(original_file_path, "rb") as fh:
+                    data = fh.read()
+            except Exception as exc:  # noqa: BLE001
+                emit("warn", f"  Lecture du fichier impossible : {exc}")
+                data = None
+            if data is not None:
+                matched = False
+                for e in file_entries:
+                    p = e["payload"]
+                    file_algo = p.get("content_algo", algo)
+                    computed = hash_bytes(data, file_algo)
+                    if computed == p.get("content_hash"):
+                        emit("ok", f"  Le fichier correspond à l'écriture [{e['entry_id'][:8]}] « {p.get('filename', '?')} » — empreinte {computed}")
+                        matched = True
+                        break
+                if not matched:
+                    emit("fail", f"  Le fichier NE correspond à aucune écriture ancrée (empreinte calculée {hash_bytes(data, algo)})")
+                    overall_ok = False
+    elif file_entries:
+        emit("info", f"▸ Fichier original — {len(file_entries)} fichier(s) ancré(s) dans cette preuve ; sélectionnez le fichier original pour confirmer la correspondance")
 
     # Étape 7 : on-chain — chaque ancre est routée vers le RPC dont le chain_id
     # correspond (L1 = Ethereum Sepolia, L2 = Arbitrum Sepolia).
@@ -496,6 +533,13 @@ class VerifierGUI:
         ttk.Entry(frm_file, textvariable=self.file_var).pack(side="left", fill="x", expand=True, padx=8, pady=8)
         ttk.Button(frm_file, text="Parcourir…", command=self.browse).pack(side="left", padx=8, pady=8)
 
+        # Fichier original (optionnel) — pour les preuves de fichiers ancrés
+        frm_orig = ttk.LabelFrame(root, text="Fichier original (optionnel)")
+        frm_orig.pack(fill="x", **pad)
+        self.orig_var = tk.StringVar()
+        ttk.Entry(frm_orig, textvariable=self.orig_var).pack(side="left", fill="x", expand=True, padx=8, pady=8)
+        ttk.Button(frm_orig, text="Parcourir…", command=self.browse_original).pack(side="left", padx=8, pady=8)
+
         # RPC — un champ par couche (les ancres sont routées par chain_id)
         frm_rpc = ttk.LabelFrame(root, text="Vérification on-chain")
         frm_rpc.pack(fill="x", **pad)
@@ -543,6 +587,11 @@ class VerifierGUI:
         if path:
             self.file_var.set(path)
 
+    def browse_original(self):
+        path = filedialog.askopenfilename(title="Choisir le fichier original à confronter à la preuve")
+        if path:
+            self.orig_var.set(path)
+
     def _emit(self, status, text):
         self.log.configure(state="normal")
         prefix = {"ok": "✅ ", "fail": "❌ ", "warn": "⚠️  ", "info": ""}.get(status, "")
@@ -563,9 +612,10 @@ class VerifierGUI:
         self.log.configure(state="disabled")
         self.verify_btn.configure(state="disabled")
         self._set_status("Vérification en cours…", "warn")
-        threading.Thread(target=self._worker, args=(path,), daemon=True).start()
+        original = self.orig_var.get().strip() or None
+        threading.Thread(target=self._worker, args=(path, original), daemon=True).start()
 
-    def _worker(self, path):
+    def _worker(self, path, original):
         try:
             with open(path, "r", encoding="utf-8") as fh:
                 proof = json.load(fh)
@@ -577,7 +627,7 @@ class VerifierGUI:
         self.emit("head", "Data Integrity Platform — vérification de preuve")
         rpc_urls = [self.rpc_l1_var.get(), self.rpc_l2_var.get()]
         try:
-            ok = verify_proof(proof, rpc_urls, self.onchain_var.get(), self.emit)
+            ok = verify_proof(proof, rpc_urls, self.onchain_var.get(), self.emit, original_file_path=original)
         except Exception as exc:  # noqa: BLE001
             self.emit("fail", f"Erreur inattendue : {exc}")
             ok = False

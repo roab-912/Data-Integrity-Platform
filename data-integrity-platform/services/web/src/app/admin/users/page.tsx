@@ -42,6 +42,8 @@ export default async function AdminUsersPage() {
                 u.monthly_write_limit && u.monthly_write_limit > 0
                   ? u.writes_this_month / u.monthly_write_limit
                   : 0;
+              const writeUnlimited =
+                u.monthly_write_limit !== null && u.monthly_write_limit >= 1_000_000;
               const proofUnlimited =
                 u.monthly_proof_limit !== null && u.monthly_proof_limit >= 1_000_000;
               const proofsLeft =
@@ -69,6 +71,11 @@ export default async function AdminUsersPage() {
                   <td className="tnum">
                     {u.monthly_write_limit === null ? (
                       "—"
+                    ) : writeUnlimited ? (
+                      <span>
+                        {u.writes_this_month.toLocaleString("fr-FR")}
+                        <span className="muted" style={{ fontSize: "0.78rem" }}> / illimité</span>
+                      </span>
                     ) : (
                       <span style={{ color: ratio >= 1 ? "var(--danger)" : undefined }}>
                         {u.writes_this_month.toLocaleString("fr-FR")} / {u.monthly_write_limit.toLocaleString("fr-FR")}
@@ -90,7 +97,11 @@ export default async function AdminUsersPage() {
                     )}
                   </td>
                   <td>
-                    <AdminUserLimitForm userId={u.id} currentLimit={u.monthly_write_limit} />
+                    <AdminUserLimitForm
+                      userId={u.id}
+                      writeLimit={u.monthly_write_limit}
+                      proofLimit={u.monthly_proof_limit}
+                    />
                   </td>
                 </tr>
               );

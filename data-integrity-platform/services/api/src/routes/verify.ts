@@ -11,6 +11,8 @@ import {
   recalculateDataHash,
   rebuildRootFromProof,
 } from "../utils/verification";
+import { hashBytesWithAlgo } from "../shared/hash";
+import type { SupportedHashAlgorithm } from "../shared/hash";
 import { anchoringHeaders } from "../utils/anchoring-fetch";
 
 const router = Router();
@@ -30,6 +32,11 @@ function fileFilter(
   file: Express.Multer.File,
   cb: multer.FileFilterCallback,
 ): void {
+  // The "original" field is the file to confront with the proof — any type.
+  if (file.fieldname === "original") {
+    cb(null, true);
+    return;
+  }
   if (
     file.mimetype === "application/json" ||
     file.originalname.endsWith(".json")
@@ -126,17 +133,24 @@ const DEPRECATED_TYPES = [
 
 router.post(
   "/",
-  upload.single("file"),
+  upload.fields([
+    { name: "file", maxCount: 1 },
+    { name: "original", maxCount: 1 },
+  ]),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const tempFilePath = req.file?.path;
+    const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+    const proofFile = files?.file?.[0];
+    const originalFile = files?.original?.[0];
+    const tempFilePath = proofFile?.path;
+    const originalTempPath = originalFile?.path;
 
     try {
       // ── Parse input: multipart file or JSON body ────────
       let rawBody: unknown;
 
-      if (req.file) {
+      if (proofFile) {
         // Multipart upload — read JSON from temp file (async, non-blocking)
-        const fileContent = await fs.readFile(req.file.path, "utf-8");
+        const fileContent = await fs.readFile(proofFile.path, "utf-8");
         try {
           rawBody = JSON.parse(fileContent);
         } catch {
@@ -305,9 +319,42 @@ router.post(
         }
       }
 
+      // ── Step 5: optional original-file match ────────────
+      let fileMatch:
+        | { provided: boolean; matched: boolean; entry_id?: string; filename?: string; computed_hash?: string; reason?: string }
+        | null = null;
+
+      if (originalFile) {
+        const fileEntries = proof.entries.filter(
+          (e) =>
+            e.payload !== null &&
+            typeof e.payload === "object" &&
+            (e.payload as Record<string, unknown>).type === "file",
+        );
+        if (fileEntries.length === 0) {
+          fileMatch = { provided: true, matched: false, reason: "La preuve ne contient aucune écriture de type fichier" };
+        } else {
+          const buf = await fs.readFile(originalFile.path);
+          let matched: { entry_id: string; filename?: string } | null = null;
+          for (const e of fileEntries) {
+            const p = e.payload as Record<string, unknown>;
+            const fileAlgo = (p.content_algo as SupportedHashAlgorithm) || algo;
+            if (hashBytesWithAlgo(buf, fileAlgo) === p.content_hash) {
+              matched = { entry_id: e.entry_id, filename: p.filename as string | undefined };
+              break;
+            }
+          }
+          fileMatch = matched
+            ? { provided: true, matched: true, ...matched }
+            : { provided: true, matched: false, computed_hash: hashBytesWithAlgo(buf, algo) };
+        }
+      }
+
       // ── Build response ──────────────────────────────────
       const isValid =
-        integrityErrors.length === 0 && blockchainVerified !== false;
+        integrityErrors.length === 0 &&
+        blockchainVerified !== false &&
+        (fileMatch === null || fileMatch.matched);
 
       res.json({
         data: {
@@ -320,12 +367,14 @@ router.post(
           l1_anchors_verified: l1AnchorsVerified,
           blockchain_verified: blockchainVerified,
           integrity_errors: integrityErrors,
+          file_match: fileMatch,
         },
       });
     } catch (err) {
       next(err);
     } finally {
       cleanupTempFile(tempFilePath);
+      cleanupTempFile(originalTempPath);
     }
   },
 );

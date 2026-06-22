@@ -54,6 +54,19 @@ export function computeHash(entryId: string, payload: unknown): string {
   return hashUtf8(entryId + canonical);
 }
 
+/** Hash raw bytes with a specific algorithm. */
+export function hashBytesWithAlgo(data: Uint8Array, algo: SupportedHashAlgorithm): string {
+  if (algo === "sha-256") {
+    return "0x" + createHash("sha256").update(data).digest("hex");
+  }
+  return ethersKeccak256(data);
+}
+
+/** Hash raw bytes (e.g. a file's content) with the active algorithm. */
+export function hashBytes(data: Uint8Array): string {
+  return hashBytesWithAlgo(data, currentAlgorithm);
+}
+
 export function getAlgorithmDescriptor() {
   const fn = currentAlgorithm === "sha-256" ? "sha256" : "keccak256";
   return {

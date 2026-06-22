@@ -2,6 +2,15 @@
 
 import { useState } from "react";
 
+interface FileMatch {
+  provided: boolean;
+  matched: boolean;
+  entry_id?: string;
+  filename?: string;
+  computed_hash?: string;
+  reason?: string;
+}
+
 interface VerifyResult {
   valid: boolean;
   client_id: string;
@@ -11,38 +20,30 @@ interface VerifyResult {
   l1_anchors_verified: number;
   blockchain_verified: boolean | null;
   integrity_errors: Array<{ entry_id?: string; error: string }>;
+  file_match: FileMatch | null;
 }
 
 export default function VerifyWidget() {
   const [result, setResult] = useState<VerifyResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFileName(file.name);
+  async function verify() {
+    if (!proofFile) {
+      setError("Choisissez d'abord un fichier de preuve");
+      return;
+    }
     setResult(null);
     setError(null);
     setPending(true);
-
     try {
-      const text = await file.text();
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        setError("Le fichier n'est pas un JSON valide");
-        setPending(false);
-        return;
-      }
+      const fd = new FormData();
+      fd.set("file", proofFile, proofFile.name);
+      if (originalFile) fd.set("original", originalFile, originalFile.name);
 
-      const res = await fetch("/api/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed),
-      });
+      const res = await fetch("/api/verify", { method: "POST", body: fd });
       const body = await res.json();
       if (!res.ok) {
         setError(body.error || "Échec de la vérification");
@@ -69,16 +70,60 @@ export default function VerifyWidget() {
           background: "var(--surface-2)",
         }}
       >
-        <input type="file" accept="application/json,.json" onChange={onFile} style={{ display: "none" }} />
+        <input
+          type="file"
+          accept="application/json,.json"
+          onChange={(e) => { setProofFile(e.target.files?.[0] ?? null); setResult(null); }}
+          style={{ display: "none" }}
+        />
         <div style={{ fontWeight: 600 }}>
-          {fileName ? `Fichier : ${fileName}` : "Choisir un fichier de preuve (.json)"}
+          {proofFile ? `Preuve : ${proofFile.name}` : "Choisir un fichier de preuve (.json)"}
         </div>
         <div style={{ color: "var(--muted)", fontSize: "0.85rem", marginTop: "0.35rem" }}>
           La vérification est gratuite et ne nécessite aucun compte.
         </div>
       </label>
 
-      {pending && <p style={{ color: "var(--muted)" }}>Vérification en cours…</p>}
+      <label
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "0.75rem",
+          marginTop: "0.75rem",
+          border: "1px solid var(--border)",
+          borderRadius: 12,
+          padding: "0.7rem 1rem",
+          cursor: "pointer",
+        }}
+      >
+        <span style={{ fontSize: "0.9rem" }}>
+          <span style={{ fontWeight: 600 }}>Fichier original</span> (optionnel)
+          <br />
+          <span className="muted" style={{ fontSize: "0.82rem" }}>
+            {originalFile
+              ? originalFile.name
+              : "Pour une preuve de fichier : confirmez que votre fichier correspond à l'empreinte ancrée."}
+          </span>
+        </span>
+        <input
+          type="file"
+          onChange={(e) => { setOriginalFile(e.target.files?.[0] ?? null); setResult(null); }}
+          style={{ display: "none" }}
+        />
+        <span className="btn btn-ghost btn-sm" style={{ flex: "none" }}>Choisir…</span>
+      </label>
+
+      <button
+        type="button"
+        onClick={verify}
+        disabled={pending || !proofFile}
+        className="btn btn-primary"
+        style={{ marginTop: "1rem" }}
+      >
+        {pending ? "Vérification en cours…" : "Vérifier la preuve"}
+      </button>
+
       {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
 
       {result && (
@@ -135,6 +180,17 @@ export default function VerifyWidget() {
                     : "Racines absentes on-chain"
               }
             />
+            {result.file_match && (
+              <CheckRow
+                ok={result.file_match.matched}
+                label="Fichier original"
+                detail={
+                  result.file_match.matched
+                    ? `Correspond à l'écriture ${result.file_match.entry_id?.slice(0, 8)} « ${result.file_match.filename ?? "?"} »`
+                    : result.file_match.reason || "Ne correspond à aucune écriture ancrée"
+                }
+              />
+            )}
           </ul>
 
           {result.integrity_errors.length > 0 && (

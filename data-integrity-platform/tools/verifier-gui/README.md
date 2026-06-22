@@ -22,8 +22,17 @@ Prérequis : Python 3.8+ (Tkinter est inclus dans l'installateur officiel Python
    - **L2** (Arbitrum Sepolia) : `https://arbitrum-sepolia-rpc.publicnode.com`
 
    Chaque ancre est interrogée sur le RPC dont le `chain_id` correspond.
-3. Décocher *Vérifier on-chain* pour une vérification purement hors-ligne.
-4. **Vérifier la preuve** → chaque étape s'affiche au fil de l'eau.
+3. *(Optionnel)* **Fichier original** : si la preuve concerne un fichier ancré,
+   sélectionnez le fichier d'origine. Le programme recalcule son empreinte et
+   confirme qu'elle correspond à l'écriture ancrée.
+4. Décocher *Vérifier on-chain* pour une vérification purement hors-ligne.
+5. **Vérifier la preuve** → chaque étape s'affiche au fil de l'eau.
+
+> **Ancrage de fichiers (hash seul).** Un fichier ancré est une écriture dont le
+> `payload` est un descripteur `{ "type": "file", "filename", "content_hash",
+> "content_algo", "size", "mime" }`. Le fichier lui-même n'est jamais stocké :
+> seule son empreinte est ancrée. Pour prouver qu'un fichier a été ancré, on
+> recalcule son empreinte et on la compare au `content_hash` de l'écriture.
 
 ## Étapes de vérification
 
