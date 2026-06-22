@@ -7,6 +7,13 @@
     "timeout_ms": 15000,
     "retry_count": 3
   },
+  "signing": {
+    "enabled": true,
+    "algorithm": "ed25519",
+    "key_path": "/data/keys/signing.key",
+    "public_key_path": "/data/keys/signing.pub",
+    "certificate_path": null
+  },
   "l2": {
     "cron": {
       "enabled": true,

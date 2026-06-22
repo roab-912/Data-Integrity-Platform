@@ -107,14 +107,18 @@ services:
       TSA_TIMEOUT_MS: ${TSA_TIMEOUT_MS:-15000}
       TSA_RETRY_COUNT: ${TSA_RETRY_COUNT:-3}
       ANCHORING_INTERNAL_SECRET: ${ANCHORING_INTERNAL_SECRET:-}
+      SIGNING_ENABLED: ${SIGNING_ENABLED:-true}
+      SIGNING_ALGORITHM: ${SIGNING_ALGORITHM:-ed25519}
     volumes:
       - proof-data:/data/proofs
+      - signing-keys:/data/keys
     networks:
       - internal
 
 volumes:
   pgdata:
   proof-data:
+  signing-keys:
 
 networks:
   internal:

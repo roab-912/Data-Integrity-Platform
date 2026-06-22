@@ -125,6 +125,19 @@ export interface RFC3161TimestampBlock {
   verification: { instructions: string };
 }
 
+// ── Proof Signature (P0-3) ────────────────────────────────────
+
+export interface ProofSignature {
+  algorithm: "ed25519" | "ecdsa-p256";
+  public_key_pem: string;
+  signature_base64: string;
+  signed_fields: string[];
+  certificate_pem?: string | null;
+  verification: {
+    instructions: string;
+  };
+}
+
 // ── Single Entry Proof ─────────────────────────────────────────
 
 export interface HashAlgorithm {

@@ -27,9 +27,18 @@ interface TimestampFileConfig {
   retry_count: number;
 }
 
+interface SigningFileConfig {
+  enabled: boolean;
+  algorithm: "ed25519" | "ecdsa-p256";
+  key_path: string;
+  public_key_path: string;
+  certificate_path: string | null;
+}
+
 interface AnchoringFileConfig {
   hash_algorithm?: string;
   timestamp?: TimestampFileConfig;
+  signing?: SigningFileConfig;
   l2: LayerFileConfig;
   l1: LayerFileConfig;
 }
@@ -53,6 +62,14 @@ export interface TimestampConfig {
   hash_algorithm: string;
   timeout_ms: number;
   retry_count: number;
+}
+
+export interface SigningConfig {
+  enabled: boolean;
+  algorithm: "ed25519" | "ecdsa-p256";
+  key_path: string;
+  public_key_path: string;
+  certificate_path: string | null;
 }
 
 function loadFileConfig(): AnchoringFileConfig {
@@ -92,6 +109,16 @@ function buildConfig() {
       timeout_ms: parseInt(process.env.TSA_TIMEOUT_MS || String(tsaDefaults.timeout_ms), 10),
       retry_count: parseInt(process.env.TSA_RETRY_COUNT || String(tsaDefaults.retry_count), 10),
     } as TimestampConfig,
+
+    signing: {
+      enabled: process.env.SIGNING_ENABLED !== undefined
+        ? process.env.SIGNING_ENABLED === "true"
+        : (file.signing?.enabled ?? true),
+      algorithm: (process.env.SIGNING_ALGORITHM || file.signing?.algorithm || "ed25519") as "ed25519" | "ecdsa-p256",
+      key_path: process.env.SIGNING_KEY_PATH || file.signing?.key_path || "/data/keys/signing.key",
+      public_key_path: process.env.SIGNING_PUBLIC_KEY_PATH || file.signing?.public_key_path || "/data/keys/signing.pub",
+      certificate_path: process.env.SIGNING_CERTIFICATE_PATH || file.signing?.certificate_path || null,
+    } as SigningConfig,
 
     l2: {
       cron: {

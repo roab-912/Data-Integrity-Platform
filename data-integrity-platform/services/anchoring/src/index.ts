@@ -13,6 +13,7 @@ import {
   getBlockchainStatus,
 } from "./blockchain/processor";
 import { startProofJobWorker, stopProofJobWorker } from "./services/proof-job.service";
+import { initSigning } from "./services/signing.service";
 import { isAnchoringL2, isAnchoringL1, runAnchorL2, runAnchorL1, setupCronJobs } from "./cron";
 
 const app = express();
@@ -179,7 +180,7 @@ app.listen(config.port, () => {
 
   initClients();
   startProcessor();
-  startProofJobWorker();
+  void initSigning().finally(() => startProofJobWorker());
   setupCronJobs();
 });
 

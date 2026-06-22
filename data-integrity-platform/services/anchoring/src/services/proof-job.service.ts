@@ -5,6 +5,7 @@ import { config } from "../config";
 import { logger } from "../utils/logger";
 import { hashUtf8, getAlgorithmDescriptor } from "../shared/hash";
 import { getTimestampsForAnchors } from "./timestamp.service";
+import { getSigningService } from "./signing.service";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -389,17 +390,25 @@ async function generateClientProof(
     },
   };
 
-  // 9. Write file — validate clientId to prevent path traversal
+  // 9. Sign the proof (Ed25519 / ECDSA P-256). The signature is appended last so
+  // verifiers reproduce the signed payload by stripping `signature` and
+  // re-serialising the remaining fields. Skipped when signing is disabled.
+  const signingService = getSigningService();
+  const signedProof = signingService
+    ? { ...clientProof, signature: signingService.sign(clientProof) }
+    : clientProof;
+
+  // 10. Write file — validate clientId to prevent path traversal
   if (!/^[a-zA-Z0-9_\-.]{1,100}$/.test(clientId)) {
     throw new Error(`Invalid client_id for file system use: "${clientId}"`);
   }
   const outDir = path.join(config.proofDir, "client", clientId);
   await fs.mkdir(outDir, { recursive: true });
   const filePath = path.join(outDir, `${jobId}.json`);
-  const content = JSON.stringify(clientProof, null, 2);
+  const content = JSON.stringify(signedProof, null, 2);
   await fs.writeFile(filePath, content, "utf-8");
 
-  // 10. Compute hash and size
+  // 11. Compute hash and size
   const fileHash = hashUtf8(content);
   const fileSize = Buffer.byteLength(content, "utf-8");
 
