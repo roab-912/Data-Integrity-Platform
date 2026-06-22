@@ -29,6 +29,9 @@ npm-debug.log*
 /data/proofs/
 **/data/proofs/
 
+# Log files (rotating, written to ./logs/<service> via bind mount)
+logs/
+
 # Docker volumes
 pgdata/
 

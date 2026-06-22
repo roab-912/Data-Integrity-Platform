@@ -32,6 +32,11 @@ services:
       ANCHORING_INTERNAL_SECRET: ${ANCHORING_INTERNAL_SECRET:-}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_DIR: /var/log/app
+      LOG_MAX_SIZE: ${LOG_MAX_SIZE:-10M}
+      LOG_INTERVAL: ${LOG_INTERVAL:-1d}
+      LOG_MAX_FILES: ${LOG_MAX_FILES:-14}
     ports:
       - "3000:3000"
     depends_on:
@@ -40,6 +45,7 @@ services:
     volumes:
       # rw so account erasure can delete a client's proof files (read for downloads).
       - proof-data:/data/proofs
+      - ./logs/api:/var/log/app
     networks:
       - internal
 
@@ -60,8 +66,15 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_DIR: /var/log/app
+      LOG_MAX_SIZE: ${LOG_MAX_SIZE:-10M}
+      LOG_INTERVAL: ${LOG_INTERVAL:-1d}
+      LOG_MAX_FILES: ${LOG_MAX_FILES:-14}
     ports:
       - "3002:3002"
+    volumes:
+      - ./logs/web:/var/log/app
     depends_on:
       db:
         condition: service_healthy
@@ -109,9 +122,15 @@ services:
       ANCHORING_INTERNAL_SECRET: ${ANCHORING_INTERNAL_SECRET:-}
       SIGNING_ENABLED: ${SIGNING_ENABLED:-true}
       SIGNING_ALGORITHM: ${SIGNING_ALGORITHM:-ed25519}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_DIR: /var/log/app
+      LOG_MAX_SIZE: ${LOG_MAX_SIZE:-10M}
+      LOG_INTERVAL: ${LOG_INTERVAL:-1d}
+      LOG_MAX_FILES: ${LOG_MAX_FILES:-14}
     volumes:
       - proof-data:/data/proofs
       - signing-keys:/data/keys
+      - ./logs/anchoring:/var/log/app
     networks:
       - internal
 
