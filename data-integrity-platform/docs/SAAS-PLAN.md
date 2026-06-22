@@ -10,7 +10,7 @@
 |-------|-------|
 | Stack front + BFF | **Next.js 15 (App Router) fullstack** — service `web` |
 | Paiement | **Stripe** (Checkout + webhooks), via une abstraction `PaymentProvider` |
-| Vérificateur téléchargeable | **CLI Go** compilé multi-plateforme (.exe / Linux / macOS) |
+| Vérificateur téléchargeable | **Application Python (GUI Tkinter)** packagée en `.exe` Windows (PyInstaller) |
 | Données SaaS | **Nouvelles tables dans le Postgres existant** (`integrity`) |
 
 ---
@@ -173,8 +173,8 @@ CREATE TABLE stripe_events (
 ### 4.5 Vérification publique
 - Page `/verify` libre d'accès : upload d'un fichier `client_proof.json` → BFF →
   `POST /api/v1/verify` → affichage du résultat (valid, entries vérifiées, blockchain).
-- Page `/download` : exe `verifier` (toutes plateformes) + lien vers le code source +
-  instructions de vérification **offline**.
+- Page `/download` : application `DataIntegrityVerifier.exe` (Windows, GUI) + lien vers
+  le code source + instructions de vérification **offline**.
 
 ---
 
@@ -205,16 +205,23 @@ CREATE TABLE stripe_events (
 
 ---
 
-## 6. Vérificateur Go (`tools/verifier/`)
+## 6. Vérificateur graphique (`tools/verifier-gui/`)
 
-- CLI autonome `verifier verify proof.json` qui **réimplémente** :
-  recalcul `data_hash` (keccak-256 / sha-256 selon le proof), reconstruction des racines
-  Merkle L2 puis L1 à partir des `siblings`, comparaison aux racines ancrées.
-- Vérification **offline** par défaut (intégrité cryptographique). Flag `--online` pour
-  vérifier en plus la présence on-chain via `POST /api/v1/verify`.
-- Build multi-plateforme : `GOOS=windows/linux/darwin` → artefacts publiés dans
+- Application **Python autonome avec interface graphique (Tkinter)**, distribuée en
+  `.exe` Windows (`DataIntegrityVerifier.exe`, PyInstaller `--onefile --windowed`,
+  aucune installation requise). keccak-256 et Ed25519 sont implémentés en pur Python
+  (aucune dépendance pip ; ECDSA P-256 via `cryptography` optionnel).
+- **réimplémente** : recalcul `data_hash` (keccak-256 / sha-256 selon le proof),
+  reconstruction des racines Merkle L2 puis L1 à partir des `siblings`, comparaison
+  aux racines ancrées, et vérification de la **signature** de la preuve.
+- Vérification **offline** par défaut (intégrité cryptographique). La vérification
+  **on-chain est directe via RPC** (`eth_call` sur `getAnchor(bytes32)`), sans passer
+  par l'API : chaque ancre est interrogée sur le RPC de sa chaîne
+  (L2 → Arbitrum Sepolia, L1 → Ethereum Sepolia).
+- Build : `tools/verifier-gui/build.bat` → artefact publié dans
   `web/public/download/`. Référence de format : `services/api/src/utils/verification.ts`
   et `schemas/verify.schema.ts`.
+- (L'ancien CLI Go `tools/verifier/` a été remplacé par cette application.)
 
 ---
 
@@ -248,7 +255,7 @@ CREATE TABLE stripe_events (
   page « ma clé API ».
 
 **Phase 4 — Vérification publique**
-- Page `/verify` en ligne, CLI Go `verifier`, builds multi-plateforme, page `/download`.
+- Page `/verify` en ligne, application GUI `DataIntegrityVerifier.exe`, page `/download`.
 
 **Phase 5 — Espace admin**
 - Dashboard global (via `/admin/stats` + tables SaaS), gestion users, anchors, audit.

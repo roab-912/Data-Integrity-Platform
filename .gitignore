@@ -23,8 +23,11 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# Proof files (generated)
-proofs/
+# Proof files (generated) — generated proofs live in the /data/proofs Docker
+# volume, never in the repo. Anchored to data dirs so it does NOT swallow the
+# Next.js source routes named "proofs" (e.g. src/app/app/proofs/).
+/data/proofs/
+**/data/proofs/
 
 # Docker volumes
 pgdata/

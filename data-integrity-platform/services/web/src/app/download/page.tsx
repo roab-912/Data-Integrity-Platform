@@ -3,83 +3,64 @@ import PublicHeader from "@/components/PublicHeader";
 
 export const metadata = { title: "Vérificateur — Data Integrity Platform" };
 
-const BINARIES = [
-  { os: "Windows (x64)", file: "verifier-windows-amd64.exe" },
-  { os: "Linux (x64)", file: "verifier-linux-amd64" },
-  { os: "macOS (Intel)", file: "verifier-darwin-amd64" },
-  { os: "macOS (Apple Silicon)", file: "verifier-darwin-arm64" },
-];
-
 export default function DownloadPage() {
   return (
     <div>
       <PublicHeader />
       <main style={{ maxWidth: 720, margin: "0 auto", padding: "3rem 1.5rem" }}>
-        <h1 style={{ fontSize: "2rem" }}>Vérificateur hors-ligne</h1>
+        <h1 style={{ fontSize: "2rem" }}>Vérificateur de preuve</h1>
         <p style={{ color: "var(--muted)" }}>
-          Un outil en ligne de commande, autonome et sans dépendance, qui vérifie
-          l&apos;intégrité cryptographique d&apos;un fichier de preuve <strong>hors-ligne</strong> —
-          sans nous faire confiance ni dépendre de nos serveurs. Il recalcule chaque
-          empreinte et rejoue les preuves de Merkle jusqu&apos;aux racines ancrées.
+          Une application autonome et sans dépendance qui vérifie l&apos;intégrité
+          d&apos;un fichier de preuve <strong>hors-ligne</strong> — sans nous faire
+          confiance ni dépendre de nos serveurs. Elle recalcule chaque empreinte,
+          rejoue les preuves de Merkle jusqu&apos;aux racines ancrées, vérifie la
+          signature, et peut confirmer l&apos;ancrage <strong>directement sur la
+          blockchain</strong> via vos propres URL RPC.
         </p>
 
-        <h2 className="section-title">Téléchargements</h2>
-        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.55rem" }}>
-          {BINARIES.map((b) => (
-            <li
-              key={b.file}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                border: "1px solid var(--border)",
-                borderRadius: 12,
-                padding: "0.7rem 1rem",
-              }}
-            >
-              <span>{b.os}</span>
-              <a href={`/download/${b.file}`} download className="btn btn-primary btn-sm">
-                Télécharger
-              </a>
-            </li>
-          ))}
-        </ul>
-
-        <h2 className="section-title">Utilisation</h2>
-        <pre style={pre}>
-{`# Vérification hors-ligne (intégrité cryptographique)
-./verifier-linux-amd64 verify proof.json
-
-# Avec vérification on-chain en plus
-./verifier-linux-amd64 verify proof.json --online --api-url https://votre-instance`}
-        </pre>
-        <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
-          Le code de sortie est <code>0</code> si la preuve est valide, <code>1</code> sinon.
+        <h2 className="section-title">Application Windows</h2>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            border: "1px solid var(--border)",
+            borderRadius: 12,
+            padding: "1rem 1.2rem",
+          }}
+        >
+          <div>
+            <strong>DataIntegrityVerifier.exe</strong>
+            <div style={{ color: "var(--muted)", fontSize: "0.85rem", marginTop: 4 }}>
+              Windows 10/11 (x64) · interface graphique · aucune installation · ~11 Mo
+            </div>
+          </div>
+          <a href="/download/DataIntegrityVerifier.exe" download className="btn btn-primary">
+            Télécharger
+          </a>
+        </div>
+        <p style={{ color: "var(--muted)", fontSize: "0.85rem", marginTop: "0.6rem" }}>
+          Double-cliquez sur l&apos;exécutable, choisissez votre fichier{" "}
+          <code>client_proof.json</code>, puis lancez la vérification. Les URL RPC
+          (Ethereum Sepolia pour la L1, Arbitrum Sepolia pour la L2) sont pré-remplies.
         </p>
 
         <h2 className="section-title">Vérification en ligne</h2>
         <p style={{ color: "var(--muted)" }}>
-          Vous préférez ne rien installer ? Utilisez la{" "}
+          Sur un autre système ou vous préférez ne rien installer ? Utilisez la{" "}
           <Link href="/verify">page de vérification en ligne</Link>.
         </p>
 
         <h2 className="section-title">Comment ça marche</h2>
         <ol style={{ color: "var(--muted)", fontSize: "0.9rem", lineHeight: 1.8 }}>
           <li>Recalcule l&apos;empreinte de chaque écriture à partir de ses données brutes.</li>
-          <li>Rejoue la preuve de Merkle jusqu&apos;à la racine ancrée sur L2.</li>
-          <li>Rejoue la preuve d&apos;agrégation L2 → racine L1.</li>
-          <li>(option) Confirme que les racines existent on-chain.</li>
+          <li>Rejoue la preuve de Merkle jusqu&apos;à la racine ancrée sur L2 (Arbitrum Sepolia).</li>
+          <li>Rejoue la preuve d&apos;agrégation L2 → racine L1 (Ethereum Sepolia).</li>
+          <li>Vérifie la signature cryptographique de la preuve.</li>
+          <li>(option) Confirme que les racines existent on-chain, chaque ancre étant
+            interrogée sur le RPC de sa chaîne.</li>
         </ol>
       </main>
     </div>
   );
 }
-
-const pre: React.CSSProperties = {
-  background: "var(--surface-2)",
-  border: "1px solid var(--border)",
-  borderRadius: 8,
-  padding: "1rem",
-  overflow: "auto",
-  fontSize: "0.85rem",
-};

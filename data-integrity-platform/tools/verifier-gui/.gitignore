@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+_signed_test.json
+build/
+dist/
+*.spec
