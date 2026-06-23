@@ -27,6 +27,17 @@ import tkinter as tk
 import urllib.request
 from tkinter import filedialog, scrolledtext, ttk
 
+# Optional native keccak-256 (pycryptodome). The pure-Python Keccak256 below is
+# correct but ~100x slower — fine for the small hashes of proof verification, far
+# too slow to hash a large file. When pycryptodome is available we use it for
+# file hashing; the distributed .exe bundles it (this top-level import is what
+# makes PyInstaller pick it up), so the end user installs nothing. Running the
+# raw .py without it still works, just slower for big keccak files.
+try:
+    from Crypto.Hash import keccak as _native_keccak
+except Exception:  # noqa: BLE001
+    _native_keccak = None
+
 # RPC par défaut. Les ancres L1 sont sur Ethereum Sepolia, les ancres L2 sur
 # Arbitrum Sepolia. Chaque ancre est routée vers le RPC dont le chain_id
 # correspond, donc l'ordre ici n'a pas d'importance.
@@ -128,8 +139,19 @@ class Keccak256:
         return self.digest().hex()
 
 
+def new_keccak():
+    """Best-available keccak-256 hasher exposing update()/digest()/hexdigest().
+    Prefers pycryptodome's native implementation (orders of magnitude faster);
+    falls back to the pure-Python Keccak256 so the script runs dependency-free."""
+    if _native_keccak is not None:
+        return _native_keccak.new(digest_bits=256)
+    return Keccak256()
+
+
 def keccak256(msg: bytes) -> bytes:
-    return Keccak256().update(msg).digest()
+    h = new_keccak()
+    h.update(msg)
+    return h.digest()
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -148,7 +170,7 @@ FILE_CHUNK_SIZE = 8 * 1024 * 1024
 
 
 def _new_hasher(algo: str):
-    return hashlib.sha256() if algo == "sha-256" else Keccak256()
+    return hashlib.sha256() if algo == "sha-256" else new_keccak()
 
 
 def hash_file(path: str, algo: str, progress_cb=None, chunk_size: int = FILE_CHUNK_SIZE) -> str:
@@ -790,7 +812,41 @@ class VerifierGUI:
         self.status_lbl.configure(foreground=colors.get(status, "#202124"))
 
 
+def _selftest():
+    """Diagnostic (sans interface) : indique si keccak natif est actif et mesure
+    son débit. Écrit le rapport dans `selftest_result.txt` à côté de l'exécutable
+    (l'exe est en mode fenêtré, sans console) et l'affiche aussi sur stdout.
+    Usage : DataIntegrityVerifier.exe --selftest"""
+    import sys
+    import time
+
+    backend = "pycryptodome (natif)" if _native_keccak is not None else "pur-Python (lent)"
+    block = os.urandom(8 * 1024 * 1024)
+    h = new_keccak()
+    t = time.time()
+    for _ in range(8):  # 64 Mio
+        h.update(block)
+    digest = h.hexdigest()
+    dt = time.time() - t
+    report = (
+        f"keccak backend : {backend}\n"
+        f"débit          : {64 / dt:.0f} Mo/s ({dt:.3f}s pour 64 Mio)\n"
+        f"digest 64Mio   : 0x{digest}\n"
+    )
+    base = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+    try:
+        with open(os.path.join(base, "selftest_result.txt"), "w", encoding="utf-8") as fh:
+            fh.write(report)
+    except Exception:  # noqa: BLE001
+        pass
+    print(report)
+
+
 def main():
+    import sys
+    if "--selftest" in sys.argv:
+        _selftest()
+        return
     root = tk.Tk()
     VerifierGUI(root)
     root.mainloop()

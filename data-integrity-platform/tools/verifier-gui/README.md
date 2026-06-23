@@ -54,7 +54,12 @@ chaque racine de Merkle a bien été ancrée, et récupère la date d'ancrage.
 ## Détails techniques
 
 - **keccak-256** (Keccak legacy Ethereum, padding `0x01`) et **Ed25519** (RFC 8032)
-  sont implémentés en pur Python — aucune dépendance.
+  sont implémentés en pur Python — le script tourne donc sans aucune dépendance.
+- **Hachage de fichiers** : keccak-256 en pur Python est ~100× trop lent pour un
+  gros fichier. Si `pycryptodome` est présent (il est embarqué dans l'exe), le
+  hachage des fichiers utilise son keccak natif (~400 Mo/s) ; sinon repli
+  automatique sur le pur Python. Le résultat est identique. Diagnostic :
+  `DataIntegrityVerifier.exe --selftest` (écrit `selftest_result.txt`).
 - **ECDSA P-256** nécessite le paquet optionnel `cryptography`
   (`pip install cryptography`). Par défaut la plateforme signe en Ed25519.
 - L'appel on-chain utilise `eth_call` sur la fonction `getAnchor(bytes32)`
@@ -66,13 +71,13 @@ chaque racine de Merkle a bien été ancrée, et récupère la date d'ancrage.
 ## Construire le .exe distribué par le SaaS
 
 Le SaaS propose au téléchargement un exécutable Windows autonome
-(`DataIntegrityVerifier.exe`, ~11 Mo, aucune installation requise) servi depuis
+(`DataIntegrityVerifier.exe`, ~13 Mo, aucune installation requise) servi depuis
 `services/web/public/download/`.
 
 Pour le (re)générer :
 
 ```bat
-pip install pyinstaller
+pip install pyinstaller pycryptodome
 build.bat
 ```
 

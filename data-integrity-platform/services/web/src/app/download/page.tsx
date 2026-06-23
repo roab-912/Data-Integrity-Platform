@@ -32,7 +32,7 @@ export default function DownloadPage() {
           <div>
             <strong>DataIntegrityVerifier.exe</strong>
             <div style={{ color: "var(--muted)", fontSize: "0.85rem", marginTop: 4 }}>
-              Windows 10/11 (x64) · interface graphique · aucune installation · ~11 Mo
+              Windows 10/11 (x64) · interface graphique · aucune installation · ~13 Mo
             </div>
           </div>
           <a href="/download/DataIntegrityVerifier.exe" download className="btn btn-primary">
