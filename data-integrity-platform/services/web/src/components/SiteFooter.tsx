@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { getSessionUser } from "@/lib/session";
 
 /** Global footer — keeps mandatory legal links (privacy) reachable everywhere. */
-export default function SiteFooter() {
+export default async function SiteFooter() {
   const year = new Date().getFullYear();
+  const user = await getSessionUser();
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
@@ -26,9 +28,19 @@ export default function SiteFooter() {
 
         <div className="footer-col">
           <h4>Compte</h4>
-          <Link href="/login">Connexion</Link>
-          <Link href="/signup">Créer un compte</Link>
-          <Link href="/privacy">Confidentialité</Link>
+          {user ? (
+            <>
+              <Link href="/app">Tableau de bord</Link>
+              <Link href="/app/settings">Paramètres</Link>
+              <Link href="/privacy">Confidentialité</Link>
+            </>
+          ) : (
+            <>
+              <Link href="/login">Connexion</Link>
+              <Link href="/signup">Créer un compte</Link>
+              <Link href="/privacy">Confidentialité</Link>
+            </>
+          )}
         </div>
       </div>
 

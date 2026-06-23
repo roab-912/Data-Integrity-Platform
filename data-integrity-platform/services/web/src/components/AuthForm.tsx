@@ -28,6 +28,9 @@ export default function AuthForm({ endpoint, submitLabel, footer }: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        // Abort the request if the server doesn't answer within 15s (standard
+        // client-side connection timeout) instead of spinning indefinitely.
+        signal: AbortSignal.timeout(15_000),
       });
       const body = await res.json();
       if (!res.ok) {
@@ -37,8 +40,12 @@ export default function AuthForm({ endpoint, submitLabel, footer }: Props) {
       }
       // Full navigation so the new session cookie is picked up by the server.
       window.location.href = "/app";
-    } catch {
-      setError("Impossible de contacter le serveur");
+    } catch (err) {
+      setError(
+        err instanceof DOMException && err.name === "TimeoutError"
+          ? "Délai de connexion dépassé. Vérifiez votre réseau et réessayez."
+          : "Impossible de contacter le serveur",
+      );
       setPending(false);
     }
   }

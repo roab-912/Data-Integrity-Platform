@@ -1,9 +1,15 @@
+import { redirect } from "next/navigation";
 import AuthForm from "@/components/AuthForm";
 import PublicHeader from "@/components/PublicHeader";
+import { getSessionUser } from "@/lib/session";
 
+export const dynamic = "force-dynamic";
 export const metadata = { title: "Connexion — Data Integrity Platform" };
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  // Already signed in → straight to the dashboard (covers footer/header links).
+  if (await getSessionUser()) redirect("/app");
+
   return (
     <div>
       <PublicHeader />
