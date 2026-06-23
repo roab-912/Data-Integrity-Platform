@@ -324,7 +324,20 @@ router.post(
         | { provided: boolean; matched: boolean; entry_id?: string; filename?: string; computed_hash?: string; reason?: string }
         | null = null;
 
-      if (originalFile) {
+      // The original can be provided two ways:
+      //  - as an uploaded file (legacy; we hash it server-side), or
+      //  - as a browser-computed empreinte (`original_hash` [+ `original_algo`]),
+      //    so large files never leave the client.
+      const providedHash =
+        typeof req.body?.original_hash === "string"
+          ? req.body.original_hash.trim().toLowerCase()
+          : "";
+      const providedAlgo: SupportedHashAlgorithm =
+        req.body?.original_algo === "sha-256" || req.body?.original_algo === "keccak-256"
+          ? req.body.original_algo
+          : algo;
+
+      if (originalFile || providedHash) {
         const fileEntries = proof.entries.filter(
           (e) =>
             e.payload !== null &&
@@ -334,19 +347,25 @@ router.post(
         if (fileEntries.length === 0) {
           fileMatch = { provided: true, matched: false, reason: "La preuve ne contient aucune écriture de type fichier" };
         } else {
-          const buf = await fs.readFile(originalFile.path);
+          const buf = originalFile ? await fs.readFile(originalFile.path) : null;
+          // Returns the original's empreinte under a given algorithm, or null
+          // when only a precomputed hash (of a different algorithm) is available.
+          const originalHashFor = (a: SupportedHashAlgorithm): string | null =>
+            buf ? hashBytesWithAlgo(buf, a) : a === providedAlgo ? providedHash : null;
+
           let matched: { entry_id: string; filename?: string } | null = null;
           for (const e of fileEntries) {
             const p = e.payload as Record<string, unknown>;
             const fileAlgo = (p.content_algo as SupportedHashAlgorithm) || algo;
-            if (hashBytesWithAlgo(buf, fileAlgo) === p.content_hash) {
+            const oh = originalHashFor(fileAlgo);
+            if (oh && oh === p.content_hash) {
               matched = { entry_id: e.entry_id, filename: p.filename as string | undefined };
               break;
             }
           }
           fileMatch = matched
             ? { provided: true, matched: true, ...matched }
-            : { provided: true, matched: false, computed_hash: hashBytesWithAlgo(buf, algo) };
+            : { provided: true, matched: false, computed_hash: originalHashFor(algo) ?? providedHash };
         }
       }
 

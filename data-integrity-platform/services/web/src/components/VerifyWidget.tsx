@@ -1,6 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import {
+  getHashAlgo,
+  hashFileInBrowser,
+  MAX_FILE_BYTES,
+} from "@/lib/file-hash";
+
+function formatBytes(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} Go`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} Mo`;
+  return `${(n / 1024).toFixed(1)} Ko`;
+}
 
 interface FileMatch {
   provided: boolean;
@@ -29,10 +40,16 @@ export default function VerifyWidget() {
   const [pending, setPending] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [originalFile, setOriginalFile] = useState<File | null>(null);
+  // null = not hashing; 0..1 = original-file hashing progress fraction
+  const [hashProgress, setHashProgress] = useState<number | null>(null);
 
   async function verify() {
     if (!proofFile) {
       setError("Choisissez d'abord un fichier de preuve");
+      return;
+    }
+    if (originalFile && originalFile.size > MAX_FILE_BYTES) {
+      setError(`Fichier original trop volumineux (max ${formatBytes(MAX_FILE_BYTES)}).`);
       return;
     }
     setResult(null);
@@ -41,7 +58,18 @@ export default function VerifyWidget() {
     try {
       const fd = new FormData();
       fd.set("file", proofFile, proofFile.name);
-      if (originalFile) fd.set("original", originalFile, originalFile.name);
+
+      // The original file is hashed in the browser and never uploaded — only
+      // its empreinte is sent so the server can match it against the proof.
+      if (originalFile) {
+        const algo = getHashAlgo();
+        setHashProgress(0);
+        const hash = await hashFileInBrowser(originalFile, algo, setHashProgress);
+        setHashProgress(null);
+        fd.set("original_hash", hash);
+        fd.set("original_algo", algo);
+        fd.set("original_name", originalFile.name);
+      }
 
       const res = await fetch("/api/verify", { method: "POST", body: fd });
       const body = await res.json();
@@ -53,6 +81,7 @@ export default function VerifyWidget() {
     } catch {
       setError("Impossible de contacter le serveur");
     } finally {
+      setHashProgress(null);
       setPending(false);
     }
   }
@@ -102,8 +131,8 @@ export default function VerifyWidget() {
           <br />
           <span className="muted" style={{ fontSize: "0.82rem" }}>
             {originalFile
-              ? originalFile.name
-              : "Pour une preuve de fichier : confirmez que votre fichier correspond à l'empreinte ancrée."}
+              ? `${originalFile.name} — ${formatBytes(originalFile.size)}`
+              : "Pour une preuve de fichier : confirmez que votre fichier correspond à l'empreinte ancrée. Hashé dans le navigateur, jamais transmis."}
           </span>
         </span>
         <input
@@ -114,6 +143,18 @@ export default function VerifyWidget() {
         <span className="btn btn-ghost btn-sm" style={{ flex: "none" }}>Choisir…</span>
       </label>
 
+      {hashProgress !== null && (
+        <div style={{ marginTop: "0.75rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", marginBottom: "0.35rem" }}>
+            <span style={{ color: "var(--muted)" }}>Calcul de l&apos;empreinte du fichier original…</span>
+            <span>{Math.round(hashProgress * 100)}%</span>
+          </div>
+          <div style={{ height: 8, background: "var(--surface-2)", borderRadius: 999, overflow: "hidden" }}>
+            <div style={{ width: `${Math.round(hashProgress * 100)}%`, height: "100%", background: "var(--accent)", transition: "width 0.1s linear" }} />
+          </div>
+        </div>
+      )}
+
       <button
         type="button"
         onClick={verify}
@@ -121,7 +162,11 @@ export default function VerifyWidget() {
         className="btn btn-primary"
         style={{ marginTop: "1rem" }}
       >
-        {pending ? "Vérification en cours…" : "Vérifier la preuve"}
+        {hashProgress !== null
+          ? "Calcul de l'empreinte…"
+          : pending
+            ? "Vérification en cours…"
+            : "Vérifier la preuve"}
       </button>
 
       {error && <p style={{ color: "var(--danger)" }}>{error}</p>}

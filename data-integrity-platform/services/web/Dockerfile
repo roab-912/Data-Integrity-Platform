@@ -8,6 +8,11 @@ RUN npm install
 
 COPY services/web/ ./
 
+# NEXT_PUBLIC_* vars are inlined into the client bundle at build time, so the
+# hash algorithm used for in-browser file hashing must be set before `next build`.
+ARG NEXT_PUBLIC_HASH_ALGORITHM=keccak-256
+ENV NEXT_PUBLIC_HASH_ALGORITHM=$NEXT_PUBLIC_HASH_ALGORITHM
+
 # Produces .next/standalone (self-contained Node server)
 RUN npm run build
 

@@ -83,21 +83,53 @@ def _keccak_f(lanes):
     return lanes
 
 
+_KECCAK_RATE = 136  # bytes (1088 bits) for keccak-256
+
+
+class Keccak256:
+    """Incremental keccak-256 (legacy Ethereum). Mirrors hashlib's update/digest
+    API so a file can be absorbed in chunks without ever holding it all in RAM —
+    the same streaming approach the browser uses (hash-wasm) and the core API."""
+
+    def __init__(self):
+        self.lanes = [0] * 25
+        self._buf = bytearray()
+
+    def _absorb_block(self, block):
+        for i in range(_KECCAK_RATE // 8):
+            self.lanes[i] ^= int.from_bytes(block[i * 8: i * 8 + 8], "little")
+        _keccak_f(self.lanes)
+
+    def update(self, data: bytes):
+        self._buf += data
+        off = 0
+        while len(self._buf) - off >= _KECCAK_RATE:
+            self._absorb_block(self._buf[off: off + _KECCAK_RATE])
+            off += _KECCAK_RATE
+        del self._buf[:off]
+        return self
+
+    def digest(self) -> bytes:
+        # Pad the trailing partial block (0x01 … 0x80) without mutating our state,
+        # so digest() stays idempotent.
+        m = bytearray(self._buf)
+        m.append(0x01)
+        while len(m) % _KECCAK_RATE != 0:
+            m.append(0)
+        m[-1] ^= 0x80
+        lanes = self.lanes[:]
+        for off in range(0, len(m), _KECCAK_RATE):
+            for i in range(_KECCAK_RATE // 8):
+                lanes[i] ^= int.from_bytes(m[off + i * 8: off + i * 8 + 8], "little")
+            _keccak_f(lanes)
+        return b"".join(lanes[i].to_bytes(8, "little") for i in range(4))  # first 32 bytes
+
+    def hexdigest(self) -> str:
+        return self.digest().hex()
+
+
 def keccak256(msg: bytes) -> bytes:
-    rate = 136  # bytes (1088 bits) for keccak-256
-    m = bytearray(msg)
-    m.append(0x01)
-    while len(m) % rate != 0:
-        m.append(0)
-    m[-1] ^= 0x80
-
-    lanes = [0] * 25
-    for off in range(0, len(m), rate):
-        for i in range(rate // 8):
-            lanes[i] ^= int.from_bytes(m[off + i * 8: off + i * 8 + 8], "little")
-        _keccak_f(lanes)
-
-    return b"".join(lanes[i].to_bytes(8, "little") for i in range(4))  # first 32 bytes
+    return Keccak256().update(msg).digest()
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -108,6 +140,49 @@ def hash_bytes(data: bytes, algo: str) -> str:
     if algo == "sha-256":
         return "0x" + hashlib.sha256(data).hexdigest()
     return "0x" + keccak256(data).hex()
+
+
+# 8 MiB chunks — same size the browser (file-hash.ts) uses: large enough to keep
+# the hasher fed efficiently, small enough to refresh the progress bar smoothly.
+FILE_CHUNK_SIZE = 8 * 1024 * 1024
+
+
+def _new_hasher(algo: str):
+    return hashlib.sha256() if algo == "sha-256" else Keccak256()
+
+
+def hash_file(path: str, algo: str, progress_cb=None, chunk_size: int = FILE_CHUNK_SIZE) -> str:
+    """Hash a file's content entirely on disk-stream, reading it in chunks so even
+    a multi-GB file never sits fully in memory. `progress_cb(fraction)` is called
+    with a value in [0, 1] as the file is consumed. Returns a `0x`-prefixed hex
+    digest identical to `hash_bytes(file_content, algo)`."""
+    size = os.path.getsize(path)
+    hasher = _new_hasher(algo)
+    read = 0
+    if progress_cb:
+        progress_cb(0.0)
+    with open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(chunk_size)
+            if not chunk:
+                break
+            hasher.update(chunk)
+            read += len(chunk)
+            if progress_cb:
+                progress_cb(1.0 if size == 0 else read / size)
+    if progress_cb:
+        progress_cb(1.0)
+    return "0x" + hasher.hexdigest()
+
+
+def human_size(n: int) -> str:
+    if n >= 1024 ** 3:
+        return f"{n / 1024 ** 3:.2f} Go"
+    if n >= 1024 ** 2:
+        return f"{n / 1024 ** 2:.1f} Mo"
+    if n >= 1024:
+        return f"{n / 1024:.1f} Ko"
+    return f"{n} o"
 
 
 def data_hash(entry_id: str, canonical: str, algo: str) -> str:
@@ -321,10 +396,12 @@ def detect_algo(proof: dict) -> str:
 #   statut ∈ {"ok", "fail", "warn", "info"}
 # ─────────────────────────────────────────────────────────────────────
 
-def verify_proof(proof: dict, rpc_urls, do_onchain: bool, emit, original_file_path=None):
+def verify_proof(proof: dict, rpc_urls, do_onchain: bool, emit, original_file_hashes=None):
     """Vérifie une preuve. `rpc_urls` est une liste d'URL RPC (L1 et L2) ;
     chaque ancre est routée vers celle dont le chain_id correspond.
-    `original_file_path`, si fourni, est confronté aux écritures de type fichier.
+    `original_file_hashes`, si fourni, est un dict {algo: empreinte} pré-calculé
+    en local (en streaming, avec barre de progression) pour le fichier original ;
+    il est confronté aux écritures de type fichier.
     `emit(status, text)` est appelé pour chaque ligne au fil de l'eau."""
     overall_ok = True
 
@@ -426,30 +503,26 @@ def verify_proof(proof: dict, rpc_urls, do_onchain: bool, emit, original_file_pa
         e for e in entries
         if isinstance(e.get("payload"), dict) and e["payload"].get("type") == "file"
     ]
-    if original_file_path:
+    if original_file_hashes:
         emit("info", "▸ Fichier original — correspondance avec une écriture ancrée")
         if not file_entries:
             emit("warn", "  La preuve ne contient aucune écriture de type fichier")
         else:
-            try:
-                with open(original_file_path, "rb") as fh:
-                    data = fh.read()
-            except Exception as exc:  # noqa: BLE001
-                emit("warn", f"  Lecture du fichier impossible : {exc}")
-                data = None
-            if data is not None:
-                matched = False
-                for e in file_entries:
-                    p = e["payload"]
-                    file_algo = p.get("content_algo", algo)
-                    computed = hash_bytes(data, file_algo)
-                    if computed == p.get("content_hash"):
-                        emit("ok", f"  Le fichier correspond à l'écriture [{e['entry_id'][:8]}] « {p.get('filename', '?')} » — empreinte {computed}")
-                        matched = True
-                        break
-                if not matched:
-                    emit("fail", f"  Le fichier NE correspond à aucune écriture ancrée (empreinte calculée {hash_bytes(data, algo)})")
-                    overall_ok = False
+            matched = False
+            for e in file_entries:
+                p = e["payload"]
+                file_algo = p.get("content_algo", algo)
+                computed = original_file_hashes.get(file_algo)
+                if computed is None:
+                    continue
+                if computed == p.get("content_hash"):
+                    emit("ok", f"  Le fichier correspond à l'écriture [{e['entry_id'][:8]}] « {p.get('filename', '?')} » — empreinte {computed}")
+                    matched = True
+                    break
+            if not matched:
+                computed = original_file_hashes.get(algo) or next(iter(original_file_hashes.values()))
+                emit("fail", f"  Le fichier NE correspond à aucune écriture ancrée (empreinte calculée {computed})")
+                overall_ok = False
     elif file_entries:
         emit("info", f"▸ Fichier original — {len(file_entries)} fichier(s) ancré(s) dans cette preuve ; sélectionnez le fichier original pour confirmer la correspondance")
 
@@ -568,6 +641,15 @@ class VerifierGUI:
         self.status_lbl = ttk.Label(frm_action, textvariable=self.status_var, font=("", 11, "bold"))
         self.status_lbl.pack(side="left", padx=12)
 
+        # Barre de progression du hachage local du fichier original. Affichée
+        # uniquement pendant le calcul de l'empreinte (fichiers volumineux).
+        self.frm_prog = ttk.Frame(root)
+        self.frm_prog.pack(fill="x", padx=10)
+        self.progress_var = tk.DoubleVar(value=0.0)
+        self.progress_bar = ttk.Progressbar(self.frm_prog, variable=self.progress_var, maximum=1000.0)
+        self.progress_lbl = ttk.Label(self.frm_prog, text="")
+        self._progress_visible = False
+
         # Journal
         frm_log = ttk.LabelFrame(root, text="Étapes de vérification")
         frm_log.pack(fill="both", expand=True, **pad)
@@ -602,6 +684,24 @@ class VerifierGUI:
     def emit(self, status, text):
         self.root.after(0, self._emit, status, text)
 
+    # ── Barre de progression (appelée depuis le thread de travail) ──────────
+    def _apply_progress(self, fraction, text):
+        if not self._progress_visible:
+            self.progress_bar.pack(side="left", fill="x", expand=True, padx=8, pady=(0, 8))
+            self.progress_lbl.pack(side="left", padx=8)
+            self._progress_visible = True
+        self.progress_var.set(max(0.0, min(1.0, fraction)) * 1000.0)
+        self.progress_lbl.configure(text=text)
+
+    def set_progress(self, fraction, text):
+        self.root.after(0, self._apply_progress, fraction, text)
+
+    def _hide_progress(self):
+        if self._progress_visible:
+            self.progress_bar.pack_forget()
+            self.progress_lbl.pack_forget()
+            self._progress_visible = False
+
     def run_verification(self):
         path = self.file_var.get().strip()
         if not path or not os.path.isfile(path):
@@ -625,13 +725,53 @@ class VerifierGUI:
             return
 
         self.emit("head", "Data Integrity Platform — vérification de preuve")
+
+        # Hachage local du fichier original AVANT la vérification : le fichier ne
+        # quitte jamais la machine, on le lit en streaming avec une barre de
+        # progression, puis on vérifie la preuve avec l'empreinte obtenue.
+        original_hashes = None
+        if original:
+            try:
+                original_hashes = self._hash_original(proof, original)
+            except Exception as exc:  # noqa: BLE001
+                self.emit("warn", f"Hachage du fichier original impossible : {exc}")
+            finally:
+                self.root.after(0, self._hide_progress)
+
         rpc_urls = [self.rpc_l1_var.get(), self.rpc_l2_var.get()]
         try:
-            ok = verify_proof(proof, rpc_urls, self.onchain_var.get(), self.emit, original_file_path=original)
+            ok = verify_proof(proof, rpc_urls, self.onchain_var.get(), self.emit, original_file_hashes=original_hashes)
         except Exception as exc:  # noqa: BLE001
             self.emit("fail", f"Erreur inattendue : {exc}")
             ok = False
         self.root.after(0, self._finish, ok)
+
+    def _hash_original(self, proof, path):
+        """Pré-calcule l'empreinte du fichier original en local, en streaming,
+        avec barre de progression. Renvoie un dict {algo: empreinte} couvrant
+        tous les algorithmes utilisés par les écritures de type fichier."""
+        algo = detect_algo(proof)
+        needed = set()
+        for e in proof.get("entries", []):
+            p = e.get("payload")
+            if isinstance(p, dict) and p.get("type") == "file":
+                needed.add(p.get("content_algo", algo))
+        if not needed:
+            needed = {algo}
+
+        size = os.path.getsize(path)
+        fname = os.path.basename(path)
+        hashes = {}
+        for a in sorted(needed):
+            self._set_status("Hachage du fichier en cours…", "warn")
+            self.emit("info", f"▸ Hachage local de « {fname} » ({human_size(size)}) — {a}")
+
+            def cb(fraction, a=a):
+                self.set_progress(fraction, f"Hachage {a} — {int(fraction * 100)} %")
+
+            hashes[a] = hash_file(path, a, cb)
+            self.emit("ok", f"  Empreinte {a} calculée : {hashes[a]}")
+        return hashes
 
     def _finish(self, ok):
         self.verify_btn.configure(state="normal")

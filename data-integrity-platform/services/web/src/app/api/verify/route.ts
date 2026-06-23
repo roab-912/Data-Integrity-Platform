@@ -20,6 +20,11 @@ export async function POST(req: NextRequest) {
     if (file instanceof File && file.size > 0) fwd.set("file", file, file.name);
     const original = form.get("original");
     if (original instanceof File && original.size > 0) fwd.set("original", original, original.name);
+    // Large originals are hashed in the browser: forward only the empreinte.
+    for (const field of ["original_hash", "original_algo", "original_name"]) {
+      const v = form.get(field);
+      if (typeof v === "string" && v) fwd.set(field, v);
+    }
     if (!fwd.has("file")) {
       return NextResponse.json({ error: "Aucun fichier de preuve" }, { status: 400 });
     }

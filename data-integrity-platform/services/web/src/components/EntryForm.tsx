@@ -1,14 +1,27 @@
 "use client";
 
 import { useState } from "react";
+import {
+  getHashAlgo,
+  hashFileInBrowser,
+  MAX_FILE_BYTES,
+} from "@/lib/file-hash";
 
 type Mode = "json" | "file";
+
+function formatBytes(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} Go`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} Mo`;
+  return `${(n / 1024).toFixed(1)} Ko`;
+}
 
 export default function EntryForm() {
   const [mode, setMode] = useState<Mode>("json");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  // null = not hashing; 0..1 = hashing progress fraction
+  const [hashProgress, setHashProgress] = useState<number | null>(null);
 
   function parseTags(raw: string): string[] {
     return raw.split(",").map((t) => t.trim()).filter(Boolean);
@@ -41,12 +54,45 @@ export default function EntryForm() {
       setError("Veuillez choisir un fichier");
       return;
     }
+    if (file.size > MAX_FILE_BYTES) {
+      setError(`Fichier trop volumineux (max ${formatBytes(MAX_FILE_BYTES)}).`);
+      return;
+    }
+
+    const algo = getHashAlgo();
     setPending(true);
-    const fd = new FormData();
-    fd.set("file", file, file.name);
-    const tags = String(data.get("tags") || "").trim();
-    if (tags) fd.set("tags", tags);
-    const res = await fetch("/api/app/entries/file", { method: "POST", body: fd });
+
+    // The file is hashed entirely in the browser; only its descriptor (hash +
+    // metadata) is sent to the API. The file itself is never transmitted.
+    let contentHash: string;
+    try {
+      setHashProgress(0);
+      contentHash = await hashFileInBrowser(file, algo, setHashProgress);
+    } catch {
+      setError("Échec du calcul de l'empreinte du fichier");
+      setPending(false);
+      setHashProgress(null);
+      return;
+    }
+    setHashProgress(null);
+
+    const payload = {
+      type: "file",
+      filename: file.name,
+      content_hash: contentHash,
+      content_algo: algo,
+      size: file.size,
+      mime: file.type || null,
+    };
+
+    const res = await fetch("/api/app/entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        payload,
+        tags: parseTags(String(data.get("tags") || "")),
+      }),
+    });
     await handleResponse(res);
   }
 
@@ -105,15 +151,28 @@ export default function EntryForm() {
             type="file"
             onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)}
             className="input"
+            disabled={hashProgress !== null}
           />
           <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-            Seule l&apos;empreinte du fichier est calculée et ancrée. Le fichier
-            n&apos;est <strong>pas</strong> transmis pour conservation ni stocké.
+            L&apos;empreinte est calculée <strong>dans votre navigateur</strong> ;
+            le fichier n&apos;est <strong>jamais</strong> transmis à l&apos;API ni
+            stocké. Jusqu&apos;à {formatBytes(MAX_FILE_BYTES)}.
           </span>
           {file && (
             <span style={{ fontSize: "0.8rem" }}>
-              {file.name} — {(file.size / 1024).toFixed(1)} Ko
+              {file.name} — {formatBytes(file.size)}
             </span>
+          )}
+          {hashProgress !== null && (
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", marginBottom: "0.35rem" }}>
+                <span style={{ color: "var(--muted)" }}>Calcul de l&apos;empreinte…</span>
+                <span>{Math.round(hashProgress * 100)}%</span>
+              </div>
+              <div style={{ height: 8, background: "var(--surface-2)", borderRadius: 999, overflow: "hidden" }}>
+                <div style={{ width: `${Math.round(hashProgress * 100)}%`, height: "100%", background: "var(--accent)", transition: "width 0.1s linear" }} />
+              </div>
+            </div>
           )}
         </label>
       )}
@@ -126,7 +185,13 @@ export default function EntryForm() {
       {error && <p style={{ color: "var(--danger)", margin: 0 }}>{error}</p>}
 
       <button type="submit" disabled={pending} className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
-        {pending ? "Envoi..." : mode === "file" ? "Ancrer le fichier" : "Soumettre l'écriture"}
+        {hashProgress !== null
+          ? "Calcul de l'empreinte…"
+          : pending
+            ? "Envoi..."
+            : mode === "file"
+              ? "Ancrer le fichier"
+              : "Soumettre l'écriture"}
       </button>
     </form>
   );

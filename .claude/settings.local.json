@@ -29,7 +29,15 @@
       "Bash(curl -s http://localhost:3000/api/v1/proofs/jobs/__TRACKED_VAR__/download -H 'x-api-key: __TRACKED_VAR__' -o /tmp/proofcheck/proof.json)",
       "Bash(sed -n 's/.*\"type\":\"\\\\\\([^\"]*\\\\\\)\".*/\\\\1/p' /tmp/proofcheck/proof.json)",
       "Bash(echo \"proof size: $\\(wc -c < /tmp/proofcheck/proof.json\\) bytes ; type: $\\(sed -n 's/.*\"type\":\"\\\\\\([^\"]*\\\\\\)\".*/\\\\1/p' /tmp/proofcheck/proof.json)",
-      "Bash(cd *)"
+      "Bash(cd *)",
+      "Bash(node -e ' *)",
+      "Bash(ls -la *.env* docker-compose*.yml)",
+      "Bash(grep -rn \"HASH_ALGORITHM\\\\|NEXT_PUBLIC_HASH\" --include=*.env* --include=*.yml --include=*.example .)",
+      "PowerShell(docker version --format '{{.Server.Version}}' 2>&1; docker compose version 2>&1)",
+      "PowerShell(docker compose *)",
+      "PowerShell(docker exec data-integrity-platform-web-1 *)",
+      "PowerShell(New-Item *)",
+      "mcp__plugin_everything-claude-code_playwright__browser_navigate"
     ]
   }
 }

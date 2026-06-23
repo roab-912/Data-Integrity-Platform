@@ -23,8 +23,10 @@ Prérequis : Python 3.8+ (Tkinter est inclus dans l'installateur officiel Python
 
    Chaque ancre est interrogée sur le RPC dont le `chain_id` correspond.
 3. *(Optionnel)* **Fichier original** : si la preuve concerne un fichier ancré,
-   sélectionnez le fichier d'origine. Le programme recalcule son empreinte et
-   confirme qu'elle correspond à l'écriture ancrée.
+   sélectionnez le fichier d'origine. Le programme recalcule son empreinte en
+   local, en streaming (lecture par blocs de 8 Mio, sans charger tout le fichier
+   en mémoire) avec une barre de progression, puis confirme qu'elle correspond à
+   l'écriture ancrée. Le fichier ne quitte jamais la machine.
 4. Décocher *Vérifier on-chain* pour une vérification purement hors-ligne.
 5. **Vérifier la preuve** → chaque étape s'affiche au fil de l'eau.
 
