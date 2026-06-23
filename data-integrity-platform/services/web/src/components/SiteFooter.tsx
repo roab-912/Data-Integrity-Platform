@@ -4,31 +4,39 @@ import Link from "next/link";
 export default function SiteFooter() {
   const year = new Date().getFullYear();
   return (
-    <footer
-      style={{
-        borderTop: "1px solid var(--border)",
-        marginTop: "auto",
-        padding: "1.5rem",
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 1120,
-          margin: "0 auto",
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "0.5rem 1.25rem",
-          alignItems: "center",
-          justifyContent: "space-between",
-          fontSize: "0.85rem",
-        }}
-      >
-        <span className="muted">© {year} Data Integrity Platform</span>
-        <nav style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap" }}>
-          <Link href="/privacy" className="nav-link">Confidentialité</Link>
-          <Link href="/pricing" className="nav-link">Tarifs</Link>
-          <Link href="/verify" className="nav-link">Vérifier une preuve</Link>
-        </nav>
+    <footer className="site-footer">
+      <div className="site-footer-inner">
+        <div className="footer-col">
+          <Link href="/" className="brand" style={{ marginBottom: "0.75rem" }}>
+            <span className="brand-dot" />
+            Data Integrity
+          </Link>
+          <p className="muted" style={{ margin: 0, fontSize: "0.88rem", maxWidth: 320 }}>
+            Ancrage blockchain de l&apos;intégrité de vos données — des preuves
+            cryptographiques que chacun peut vérifier de façon indépendante.
+          </p>
+        </div>
+
+        <div className="footer-col">
+          <h4>Produit</h4>
+          <Link href="/pricing">Tarifs</Link>
+          <Link href="/verify">Vérifier une preuve</Link>
+          <Link href="/download">Vérificateur hors-ligne</Link>
+        </div>
+
+        <div className="footer-col">
+          <h4>Compte</h4>
+          <Link href="/login">Connexion</Link>
+          <Link href="/signup">Créer un compte</Link>
+          <Link href="/privacy">Confidentialité</Link>
+        </div>
+      </div>
+
+      <div className="footer-bottom">
+        <div className="footer-bottom-inner">
+          <span className="muted">© {year} Data Integrity Platform</span>
+          <span className="muted">Vérificateur open-source · Horodatage RFC 3161</span>
+        </div>
       </div>
     </footer>
   );

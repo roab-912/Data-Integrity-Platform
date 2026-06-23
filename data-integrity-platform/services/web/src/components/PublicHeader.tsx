@@ -3,6 +3,7 @@ import { getSessionUser } from "@/lib/session";
 import LogoutButton from "@/components/LogoutButton";
 import SettingsMenu from "@/components/SettingsMenu";
 import AdminLink from "@/components/AdminLink";
+import ThemeToggle from "@/components/ThemeToggle";
 
 /**
  * Shared chrome for every public (unauthenticated-friendly) page: landing,
@@ -25,6 +26,7 @@ export default async function PublicHeader() {
 
       {user ? (
         <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+          <ThemeToggle />
           {user.role === "admin" && <AdminLink />}
           <Link href="/app" className="btn btn-primary btn-sm">Tableau de bord</Link>
           <span className="muted" style={{ fontSize: "0.85rem" }}>{user.email}</span>
@@ -33,6 +35,7 @@ export default async function PublicHeader() {
         </div>
       ) : (
         <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+          <ThemeToggle />
           <Link href="/login" className="nav-link">Connexion</Link>
           <Link href="/signup" className="btn btn-primary btn-sm">Créer un compte</Link>
         </div>

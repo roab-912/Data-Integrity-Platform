@@ -7,7 +7,7 @@ interface Props {
 /** Simple monthly-quota progress bar (server component, no interactivity). */
 export default function QuotaBar({ used, limit, label = "Écritures ce mois-ci" }: Props) {
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-  const color = pct >= 100 ? "#ff6b6b" : pct >= 80 ? "#ffd43b" : "var(--accent)";
+  const color = pct >= 100 ? "var(--danger)" : pct >= 80 ? "var(--warning)" : "var(--accent)";
 
   return (
     <div>

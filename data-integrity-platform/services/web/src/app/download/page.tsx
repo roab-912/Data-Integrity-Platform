@@ -7,9 +7,10 @@ export default function DownloadPage() {
   return (
     <div>
       <PublicHeader />
-      <main style={{ maxWidth: 720, margin: "0 auto", padding: "3rem 1.5rem" }}>
-        <h1 style={{ fontSize: "2rem" }}>Vérificateur de preuve</h1>
-        <p style={{ color: "var(--muted)" }}>
+      <main style={{ maxWidth: 720, margin: "0 auto", padding: "3.5rem 1.5rem" }}>
+        <span className="eyebrow">Vérificateur hors-ligne</span>
+        <h1 style={{ fontSize: "2rem", margin: "0 0 0.5rem" }}>Vérificateur de preuve</h1>
+        <p style={{ color: "var(--muted)", marginTop: 0 }}>
           Une application autonome et sans dépendance qui vérifie l&apos;intégrité
           d&apos;un fichier de preuve <strong>hors-ligne</strong> — sans nous faire
           confiance ni dépendre de nos serveurs. Elle recalcule chaque empreinte,

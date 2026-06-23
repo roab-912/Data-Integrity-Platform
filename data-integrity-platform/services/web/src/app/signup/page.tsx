@@ -8,21 +8,28 @@ export default function SignupPage() {
   return (
     <div>
       <PublicHeader />
-      <main style={{ maxWidth: 400, margin: "0 auto", padding: "4rem 1.5rem" }}>
-        <h1 style={{ fontSize: "1.8rem" }}>Créer un compte</h1>
-        <AuthForm
-          endpoint="/api/auth/signup"
-          submitLabel="Créer mon compte"
-          footer={
-            <>
-              Déjà un compte ? <a href="/login">Se connecter</a>
-            </>
-          }
-        />
-        <p className="muted" style={{ fontSize: "0.8rem", marginTop: "1rem", textAlign: "center" }}>
-          En créant un compte, vous reconnaissez avoir pris connaissance de notre{" "}
-          <Link href="/privacy">politique de confidentialité</Link>.
-        </p>
+      <main className="auth-shell">
+        <div className="auth-card">
+          <div style={{ textAlign: "center", marginBottom: "1.75rem" }}>
+            <h1 style={{ fontSize: "1.8rem", margin: "0 0 0.35rem" }}>Créer un compte</h1>
+            <p className="muted" style={{ margin: 0 }}>Commencez gratuitement — aucune carte bancaire requise.</p>
+          </div>
+          <div className="card">
+            <AuthForm
+              endpoint="/api/auth/signup"
+              submitLabel="Créer mon compte"
+              footer={
+                <>
+                  Déjà un compte ? <a href="/login">Se connecter</a>
+                </>
+              }
+            />
+          </div>
+          <p className="muted" style={{ fontSize: "0.8rem", marginTop: "1rem", textAlign: "center" }}>
+            En créant un compte, vous reconnaissez avoir pris connaissance de notre{" "}
+            <Link href="/privacy">politique de confidentialité</Link>.
+          </p>
+        </div>
       </main>
     </div>
   );

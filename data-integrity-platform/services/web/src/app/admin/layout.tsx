@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth";
 import NavLink from "@/components/NavLink";
 import LogoutButton from "@/components/LogoutButton";
 import SettingsMenu from "@/components/SettingsMenu";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export default async function AdminLayout({
   children,
@@ -27,6 +28,7 @@ export default async function AdminLayout({
           <NavLink href="/admin/audit">Journal</NavLink>
         </div>
         <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+          <ThemeToggle />
           <Link href="/" className="btn btn-ghost btn-sm" title="Retour à l'accueil">
             ← Accueil
           </Link>

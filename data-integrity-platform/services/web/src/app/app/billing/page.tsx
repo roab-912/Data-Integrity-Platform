@@ -124,18 +124,18 @@ export default async function BillingPage() {
                 </div>
               </div>
 
-              <ul style={{ listStyle: "none", padding: 0, margin: 0, color: "var(--muted)", fontSize: "0.9rem", flex: 1, display: "grid", gap: "0.35rem" }}>
+              <ul className="checklist" style={{ flex: 1 }}>
                 <li>
-                  <strong style={{ color: "var(--fg)" }}>
+                  <strong>
                     {contact ? "Volume sur mesure" : `${plan.monthly_write_limit.toLocaleString("fr-FR")} écritures / mois`}
                   </strong>
                 </li>
-                <li>
+                <li style={{ color: "var(--muted)" }}>
                   {contact
                     ? "Preuves illimitées"
                     : `${(plan.monthly_proof_limit ?? 0).toLocaleString("fr-FR")} preuve${(plan.monthly_proof_limit ?? 0) > 1 ? "s" : ""} / mois`}
                 </li>
-                <li>Vérification on-chain</li>
+                <li style={{ color: "var(--muted)" }}>Vérification on-chain</li>
               </ul>
 
               <PlanButton
