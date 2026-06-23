@@ -43,6 +43,17 @@ export interface ListJobsResult {
   has_more: boolean;
 }
 
+/** Result of POST /proofs/preview — how many entries a proof would include. */
+export interface ProofPreview {
+  entries_count: number;
+  from: string | null;
+  to: string | null;
+  tags: string[];
+  tags_mode: "and" | "or";
+  first_entry_at: string | null;
+  last_entry_at: string | null;
+}
+
 /** Raised when the user has no provisioned API key (no active subscription). */
 export class NoApiKeyError extends Error {
   status = 402;

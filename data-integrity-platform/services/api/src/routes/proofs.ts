@@ -123,6 +123,93 @@ router.post(
 );
 
 // ---------------------------------------------------------------------------
+// Route 1b — POST /preview
+// Counts the entries that WOULD be included in a proof for the given filters,
+// without creating a job or consuming quota. Mirrors exactly the entry
+// selection of the proof-job worker (status anchored + present L2 merkle path),
+// so the returned count matches what the generated proof will contain.
+// ---------------------------------------------------------------------------
+
+router.post(
+  "/preview",
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = generateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(
+          400,
+          parsed.error.errors.map((e) => e.message).join(", "),
+        );
+      }
+
+      let clientId: string;
+      if (req.isAdmin) {
+        if (!parsed.data.client_id) {
+          throw new AppError(400, "client_id is required for admin");
+        }
+        clientId = parsed.data.client_id;
+      } else {
+        clientId = req.clientId!;
+      }
+
+      const params: unknown[] = [clientId];
+      const conditions: string[] = [
+        "e.client_id = $1",
+        "e.status IN ('anchored_l2', 'anchored_l1')",
+      ];
+
+      if (parsed.data.entry_ids && parsed.data.entry_ids.length > 0) {
+        params.push(parsed.data.entry_ids);
+        conditions.push(`e.id = ANY($${params.length})`);
+      } else {
+        if (parsed.data.from) {
+          params.push(parsed.data.from);
+          conditions.push(`e.created_at >= $${params.length}`);
+        }
+        if (parsed.data.to) {
+          params.push(parsed.data.to);
+          conditions.push(`e.created_at <= $${params.length}`);
+        }
+        if (parsed.data.tags && parsed.data.tags.length > 0) {
+          params.push(parsed.data.tags);
+          conditions.push(
+            parsed.data.tags_mode === "or"
+              ? `e.tags && $${params.length}`
+              : `e.tags @> $${params.length}`,
+          );
+        }
+      }
+
+      const result = await pool.query(
+        `SELECT COUNT(*)::int AS count,
+                MIN(e.created_at) AS first_entry_at,
+                MAX(e.created_at) AS last_entry_at
+         FROM entries e
+         JOIN anchor_l2_entries ae ON ae.entry_id = e.id AND ae.anchor_id = e.latest_anchor_l2_id
+         JOIN anchors_l2 al2 ON al2.id = e.latest_anchor_l2_id
+         WHERE ${conditions.join(" AND ")}`,
+        params,
+      );
+
+      const row = result.rows[0];
+      res.json({
+        data: {
+          entries_count: row.count,
+          from: parsed.data.from ?? null,
+          to: parsed.data.to ?? null,
+          tags: parsed.data.tags ?? [],
+          tags_mode: parsed.data.tags_mode,
+          first_entry_at: row.first_entry_at ?? null,
+          last_entry_at: row.last_entry_at ?? null,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------
 // Route 2 — GET /jobs
 // ---------------------------------------------------------------------------
 
