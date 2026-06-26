@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { listAdminEntries } from "@/lib/admin";
-import StatusBadge from "@/components/StatusBadge";
+import AdminEntriesTable from "@/components/AdminEntriesTable";
 import AutoRefresh from "@/components/AutoRefresh";
 
 export const dynamic = "force-dynamic";
@@ -46,34 +46,7 @@ export default async function AdminEntriesPage({
         ))}
       </nav>
 
-      {rows.length === 0 ? (
-        <p className="muted">Aucune écriture.</p>
-      ) : (
-        <div className="card" style={{ padding: "0.5rem 0.75rem", overflowX: "auto" }}>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Statut</th>
-                <th>Utilisateur</th>
-                <th>ID</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{new Date(r.created_at).toLocaleString("fr-FR")}</td>
-                  <td><StatusBadge status={r.status} /></td>
-                  <td>{r.email ?? <span className="muted">{r.client_id}</span>}</td>
-                  <td style={mono}>{r.id}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <AdminEntriesTable rows={rows} />
     </div>
   );
 }
-
-const mono: React.CSSProperties = { fontFamily: "ui-monospace, monospace", fontSize: "0.78rem", color: "var(--muted)" };

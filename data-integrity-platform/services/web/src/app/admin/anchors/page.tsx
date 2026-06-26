@@ -3,12 +3,10 @@ import {
   listAnchorsL1,
   getBlockchainStatus,
   getCoreStats,
-  type AnchorL2,
-  type AnchorL1,
   type BlockchainStatus,
 } from "@/lib/admin";
-import { explorerTxUrl, explorerName, shortHash } from "@/lib/explorer";
 import AnchorActions from "@/components/AnchorActions";
+import AdminAnchorsTable from "@/components/AdminAnchorsTable";
 import { HBars, StatCard } from "@/components/charts";
 import AutoRefresh from "@/components/AutoRefresh";
 
@@ -17,8 +15,8 @@ export const metadata = { title: "Admin — Ancrages" };
 
 export default async function AdminAnchorsPage() {
   const [l2, l1, status, core] = await Promise.all([
-    listAnchorsL2(15).catch(() => null),
-    listAnchorsL1(15).catch(() => null),
+    listAnchorsL2(100).catch(() => null),
+    listAnchorsL1(100).catch(() => null),
     getBlockchainStatus().catch(() => null),
     getCoreStats().catch(() => null),
   ]);
@@ -104,83 +102,10 @@ export default async function AdminAnchorsPage() {
       </div>
 
       <h2 className="section-title">Derniers ancrages L2</h2>
-      <AnchorTable rows={l2?.anchors ?? []} kind="l2" />
+      <AdminAnchorsTable rows={l2?.anchors ?? []} kind="l2" />
 
       <h2 className="section-title">Derniers ancrages L1</h2>
-      <AnchorTable rows={l1?.anchors ?? []} kind="l1" />
-    </div>
-  );
-}
-
-// On-chain broadcast status (from blockchain_transactions), distinct from the
-// local Merkle anchor being finalized.
-const ONCHAIN: Record<string, { label: string; color: string }> = {
-  pending: { label: "En file", color: "var(--warning)" },
-  submitted: { label: "Soumis", color: "var(--info)" },
-  confirmed: { label: "Confirmé on-chain", color: "var(--success)" },
-  failed: { label: "Échec", color: "var(--danger)" },
-};
-
-function OnChainBadge({ status }: { status: string | null }) {
-  if (!status) {
-    return (
-      <span className="badge" title="Ancrage Merkle local — non diffusé on-chain">
-        <span className="dot" style={{ background: "var(--muted)" }} />
-        Local
-      </span>
-    );
-  }
-  const s = ONCHAIN[status] ?? { label: status, color: "var(--muted)" };
-  return (
-    <span className="badge">
-      <span className="dot" style={{ background: s.color }} />
-      {s.label}
-    </span>
-  );
-}
-
-function TxLink({ txHash, chainId }: { txHash: string | null; chainId: number | null }) {
-  if (!txHash) return <span className="muted">—</span>;
-  const url = explorerTxUrl(chainId, txHash);
-  if (!url) return <span style={mono}>{shortHash(txHash)}</span>;
-  const name = explorerName(chainId);
-  return (
-    <a href={url} target="_blank" rel="noopener noreferrer" style={mono} title={name ? `Voir sur ${name}` : undefined}>
-      {shortHash(txHash)} ↗
-    </a>
-  );
-}
-
-function AnchorTable({ rows, kind }: { rows: (AnchorL2 | AnchorL1)[]; kind: "l2" | "l1" }) {
-  if (rows.length === 0) {
-    return <p className="muted">Aucun ancrage {kind.toUpperCase()}.</p>;
-  }
-  return (
-    <div className="card" style={{ padding: "0.5rem 0.75rem", overflowX: "auto" }}>
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Chaîne</th>
-            <th>Racine Merkle</th>
-            <th>Taille</th>
-            <th>Statut on-chain</th>
-            <th>Transaction</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((a) => (
-            <tr key={a.id}>
-              <td>{new Date(a.anchored_at).toLocaleString("fr-FR")}</td>
-              <td>{a.chain}</td>
-              <td style={mono}>{shortHash(a.merkle_root)}</td>
-              <td className="tnum">{a.tree_size}</td>
-              <td><OnChainBadge status={a.onchain_status} /></td>
-              <td><TxLink txHash={a.tx_hash} chainId={a.chain_id} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <AdminAnchorsTable rows={l1?.anchors ?? []} kind="l1" />
     </div>
   );
 }
@@ -191,4 +116,3 @@ const twoCol: React.CSSProperties = {
   gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
 };
 const cardTitle: React.CSSProperties = { fontSize: "1rem", margin: "0 0 0.9rem" };
-const mono: React.CSSProperties = { fontFamily: "ui-monospace, monospace", fontSize: "0.78rem" };
