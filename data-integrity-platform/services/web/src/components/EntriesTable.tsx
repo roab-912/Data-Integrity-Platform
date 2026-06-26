@@ -27,23 +27,25 @@ export default function EntriesTable({ entries }: { entries: Entry[] }) {
           <thead>
             <tr>
               <th>Date</th>
+              <th>Identifiant</th>
               <th>Statut</th>
               <th>Tags</th>
               <th>Empreinte</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             {visible.map((e) => (
               <tr key={e.id}>
-                <td>
-                  <Link href={`/app/entries/${e.id}`}>
-                    {new Date(e.created_at).toLocaleString("fr-FR")}
-                  </Link>
-                </td>
+                <td>{new Date(e.created_at).toLocaleString("fr-FR")}</td>
+                <td style={mono}>{e.id}</td>
                 <td><StatusBadge status={e.status} /></td>
                 <td>{e.tags.join(", ") || "—"}</td>
-                <td style={{ fontFamily: "ui-monospace, monospace", color: "var(--muted)" }}>
-                  {e.data_hash.slice(0, 14)}…
+                <td style={mono}>{e.data_hash}</td>
+                <td>
+                  <Link href={`/app/entries/${e.id}`} className="btn btn-ghost btn-sm">
+                    Détails
+                  </Link>
                 </td>
               </tr>
             ))}
@@ -77,3 +79,10 @@ export default function EntriesTable({ entries }: { entries: Entry[] }) {
     </div>
   );
 }
+
+const mono: React.CSSProperties = {
+  fontFamily: "ui-monospace, monospace",
+  fontSize: "0.78rem",
+  color: "var(--muted)",
+  whiteSpace: "nowrap",
+};

@@ -71,7 +71,18 @@ async function EntriesList({ userId, status }: { userId: string; status: string 
         })}
       </nav>
 
-      <EntriesTable entries={result.entries} />
+      {/* Full-bleed: let the wide table use the viewport width, escaping the
+          centered 980px page container, so each row fits on a single line. */}
+      <div style={wideTable}>
+        <EntriesTable entries={result.entries} />
+      </div>
     </>
   );
 }
+
+const wideTable: React.CSSProperties = {
+  width: "min(1400px, calc(100vw - 3rem))",
+  position: "relative",
+  left: "50%",
+  transform: "translateX(-50%)",
+};
