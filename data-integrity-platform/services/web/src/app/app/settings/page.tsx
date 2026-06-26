@@ -4,6 +4,7 @@ import { getEmailVerifiedAt } from "@/lib/users";
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import DeleteAccountForm from "@/components/DeleteAccountForm";
 import EmailSettings from "@/components/EmailSettings";
+import WorkspaceSettings from "@/components/WorkspaceSettings";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Paramètres — Data Integrity Platform" };
@@ -29,6 +30,14 @@ export default async function SettingsPage() {
             <Link href="/app/api-key" style={{ fontSize: "0.85rem" }}>Gérer ma clé API →</Link>
           </dd>
         </dl>
+      </section>
+
+      <section className="card" style={{ marginTop: "1rem" }}>
+        <h2 style={{ fontSize: "1.1rem", marginTop: 0 }}>Espace de travail</h2>
+        <WorkspaceSettings current={user.workspace} />
+        <p className="muted" style={{ fontSize: "0.85rem", marginBottom: 0 }}>
+          <Link href="/app/templates">Gérer mes modèles d&apos;écriture →</Link>
+        </p>
       </section>
 
       <section className="card" style={{ marginTop: "1rem" }}>

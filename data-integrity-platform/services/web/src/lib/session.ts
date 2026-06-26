@@ -59,7 +59,7 @@ export async function getSessionUser(): Promise<User | null> {
   // Valid only while within BOTH the idle window (expires_at) and the absolute
   // cap (created_at + ABSOLUTE_TTL).
   const res = await pool.query<User>(
-    `SELECT u.id, u.email, u.role, u.client_id
+    `SELECT u.id, u.email, u.role, u.client_id, u.workspace
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.id = $1

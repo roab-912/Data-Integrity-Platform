@@ -23,6 +23,7 @@ export default async function AppLayout({
           </Link>
           <NavLink href="/app" exact>Dashboard</NavLink>
           <NavLink href="/app/entries">Écritures</NavLink>
+          <NavLink href="/app/templates">Modèles</NavLink>
           <NavLink href="/app/proofs">Preuves</NavLink>
           <NavLink href="/app/billing">Facturation</NavLink>
         </div>

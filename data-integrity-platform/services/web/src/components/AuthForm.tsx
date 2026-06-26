@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { WORKSPACES, type Workspace } from "@/lib/templates";
 
 interface Props {
   endpoint: string;
   submitLabel: string;
   footer: React.ReactNode;
+  /** When true, asks the user to pick a workspace (signup). */
+  collectWorkspace?: boolean;
 }
 
-export default function AuthForm({ endpoint, submitLabel, footer }: Props) {
+export default function AuthForm({ endpoint, submitLabel, footer, collectWorkspace }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [workspace, setWorkspace] = useState<Workspace>("rh_finance");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -21,6 +25,7 @@ export default function AuthForm({ endpoint, submitLabel, footer }: Props) {
     const payload = {
       email: form.get("email"),
       password: form.get("password"),
+      ...(collectWorkspace ? { workspace } : {}),
     };
 
     try {
@@ -67,6 +72,35 @@ export default function AuthForm({ endpoint, submitLabel, footer }: Props) {
           className="input"
         />
       </label>
+
+      {collectWorkspace && (
+        <div style={label}>
+          Espace de travail
+          <div style={{ display: "grid", gap: "0.5rem" }}>
+            {WORKSPACES.map((w) => {
+              const active = workspace === w.id;
+              return (
+                <button
+                  type="button"
+                  key={w.id}
+                  onClick={() => setWorkspace(w.id)}
+                  style={{
+                    textAlign: "left",
+                    border: `1px solid ${active ? "var(--accent)" : "var(--border)"}`,
+                    background: active ? "var(--accent-soft)" : "var(--surface)",
+                    borderRadius: 12,
+                    padding: "0.7rem 0.9rem",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div style={{ fontWeight: 600, color: "var(--fg)" }}>{w.label}</div>
+                  <div className="muted" style={{ fontSize: "0.82rem" }}>{w.description}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {error && <p style={{ color: "var(--danger)", margin: 0 }}>{error}</p>}
 

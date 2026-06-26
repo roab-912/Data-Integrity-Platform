@@ -8,6 +8,12 @@ export const credentialsSchema = z.object({
     .max(200),
 });
 
+export const signupSchema = credentialsSchema.extend({
+  workspace: z.enum(["rh_finance", "it_cyber"], {
+    errorMap: () => ({ message: "Choisissez un espace de travail" }),
+  }),
+});
+
 export const changeEmailSchema = z.object({
   new_email: z.string().trim().toLowerCase().email("Adresse email invalide"),
   password: z.string().min(1, "Mot de passe requis"),

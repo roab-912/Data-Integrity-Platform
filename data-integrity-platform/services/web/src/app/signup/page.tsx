@@ -24,6 +24,7 @@ export default async function SignupPage() {
             <AuthForm
               endpoint="/api/auth/signup"
               submitLabel="Créer mon compte"
+              collectWorkspace
               footer={
                 <>
                   Déjà un compte ? <a href="/login">Se connecter</a>
