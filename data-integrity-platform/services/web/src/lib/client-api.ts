@@ -11,6 +11,7 @@ export interface Entry {
   data_hash: string;
   tags: string[];
   sequence_number: number;
+  client_sequence_number: number;
   created_at: string;
   first_anchor_l2_id: string | null;
   latest_anchor_l2_id: string | null;

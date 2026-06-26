@@ -39,8 +39,8 @@ export default async function EntryDetailPage({
         <dd style={dd}><code>{entry.id}</code></dd>
         <dt style={dt}>Créée le</dt>
         <dd style={dd}>{new Date(entry.created_at).toLocaleString("fr-FR")}</dd>
-        <dt style={dt}>Séquence</dt>
-        <dd style={dd}>{entry.sequence_number}</dd>
+        <dt style={dt}>N° d&apos;écriture</dt>
+        <dd style={dd}>{entry.client_sequence_number}</dd>
         <dt style={dt}>Tags</dt>
         <dd style={dd}>{entry.tags.join(", ") || "—"}</dd>
         <dt style={dt}>Empreinte (data_hash)</dt>

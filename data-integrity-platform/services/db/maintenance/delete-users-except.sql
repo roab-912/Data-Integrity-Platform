@@ -79,6 +79,9 @@ ALTER TABLE entries ENABLE TRIGGER entries_append_only;
 -- ── Révocation des clés API cœur (api_key_usage cascade) ──────────────────────
 DELETE FROM api_keys WHERE client_id IN (SELECT client_id FROM _clients_to_revoke);
 
+-- ── Compteurs de numérotation par client des clients retirés ──────────────────
+DELETE FROM client_entry_counters WHERE client_id IN (SELECT client_id FROM _clients_to_revoke);
+
 -- ── Suppression des comptes SaaS (cascades sur abonnements/sessions/creds) ────
 DELETE FROM users WHERE email <> 'barbier.remi@outlook.fr';
 

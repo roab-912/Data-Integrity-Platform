@@ -123,12 +123,34 @@ async function handleSubmitted(
       [receipt.blockNumber, blockTimestamp, Number(receipt.gasUsed), tx.id],
     );
 
-    // Update the anchor table with tx_hash
+    // Mark the anchor confirmed and record its tx_hash. Until now an on-chain
+    // anchor was `pending`; confirmation is what makes it (and its entries) real.
     const table = anchorTable[tx.layer as Layer];
     await dbClient.query(
-      `UPDATE ${table} SET tx_hash = $1 WHERE id = $2`,
+      `UPDATE ${table} SET tx_hash = $1, status = 'confirmed' WHERE id = $2`,
       [tx.tx_hash, tx.anchor_id],
     );
+
+    // Promote the entries covered by this anchor to the next state — only now
+    // that the transaction is confirmed on-chain.
+    if (tx.layer === "l2") {
+      await dbClient.query(
+        `UPDATE entries
+         SET status = 'anchored_l2'
+         WHERE latest_anchor_l2_id = $1 AND status = 'pending'`,
+        [tx.anchor_id],
+      );
+    } else {
+      await dbClient.query(
+        `UPDATE entries
+         SET status = 'anchored_l1'
+         WHERE status = 'anchored_l2'
+           AND latest_anchor_l2_id IN (
+             SELECT id FROM anchors_l2 WHERE l1_anchor_id = $1
+           )`,
+        [tx.anchor_id],
+      );
+    }
 
     logger.info({ layer: tx.layer, txId: tx.id, txHash: tx.tx_hash, blockNumber: receipt.blockNumber }, "Transaction confirmed");
   } else if (receipt && receipt.status === 0) {

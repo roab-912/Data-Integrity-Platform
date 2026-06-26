@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApi, errorToResponse } from "@/lib/route-helpers";
 import { getUserClientId } from "@/lib/admin";
 import { apiAdminFetch } from "@/lib/api";
+import {
+  getActiveSubscription,
+  hasAccess,
+  proofLimitForPlan,
+} from "@/lib/subscriptions";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +65,32 @@ export async function POST(
   const clientId = await getUserClientId(userId);
   if (!clientId) {
     return NextResponse.json({ error: "Utilisateur introuvable" }, { status: 404 });
+  }
+
+  // An admin may raise a user's quotas above their plan, but never below the
+  // minimum granted by their subscription. The floor is the active plan's limit
+  // (or 1 when the user has no plan currently granting access, e.g. an admin
+  // account). NULL plan proof limits map to the same high ceiling as elsewhere.
+  const sub = await getActiveSubscription(userId);
+  const planActive = hasAccess(sub);
+  const writeFloor = planActive ? sub!.monthly_write_limit : 1;
+  const proofFloor = planActive ? proofLimitForPlan(sub!.monthly_proof_limit) : 1;
+
+  if (patch.monthly_write_limit !== undefined && patch.monthly_write_limit < writeFloor) {
+    return NextResponse.json(
+      {
+        error: `Le quota d'écritures ne peut pas être abaissé sous le minimum de l'abonnement (${writeFloor}).`,
+      },
+      { status: 400 },
+    );
+  }
+  if (patch.monthly_proof_limit !== undefined && patch.monthly_proof_limit < proofFloor) {
+    return NextResponse.json(
+      {
+        error: `Le quota de preuves ne peut pas être abaissé sous le minimum de l'abonnement (${proofFloor}).`,
+      },
+      { status: 400 },
+    );
   }
 
   try {

@@ -52,6 +52,19 @@ export default function AdminUsersTable({ users }: { users: AdminUserRow[] }) {
                 u.monthly_proof_limit === null
                   ? null
                   : Math.max(0, u.monthly_proof_limit - u.proofs_this_month);
+              // The plan grants access (and thus a quota floor) when the sub is
+              // live, or canceled but not yet expired. Mirrors hasAccess().
+              const planAccess = u.sub_status
+                ? ["active", "trialing", "past_due"].includes(u.sub_status) ||
+                  (u.sub_status === "canceled" &&
+                    !!u.current_period_end &&
+                    new Date(u.current_period_end) > new Date())
+                : false;
+              const writeFloor =
+                planAccess && u.plan_write_limit !== null ? u.plan_write_limit : 1;
+              const proofFloor = planAccess
+                ? u.plan_proof_limit ?? 1_000_000
+                : 1;
               return (
                 <tr key={u.id}>
                   <td>
@@ -103,6 +116,8 @@ export default function AdminUsersTable({ users }: { users: AdminUserRow[] }) {
                       userId={u.id}
                       writeLimit={u.monthly_write_limit}
                       proofLimit={u.monthly_proof_limit}
+                      writeFloor={writeFloor}
+                      proofFloor={proofFloor}
                     />
                   </td>
                 </tr>

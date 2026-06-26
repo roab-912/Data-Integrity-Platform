@@ -8,7 +8,10 @@ export interface Entry {
   payload: unknown;
   data_hash: string;
   tags: string[];
+  // Global counter — internal ordering / cursor pagination only.
   sequence_number: number;
+  // Per-client number shown to the user (1, 2, 3… for each client).
+  client_sequence_number: number;
   created_at: string;
   first_anchor_l2_id: string | null;
   latest_anchor_l2_id: string | null;
@@ -38,6 +41,7 @@ function rowToEntry(row: Record<string, unknown>): Entry {
     data_hash: row.data_hash as string,
     tags: (row.tags as string[]) || [],
     sequence_number: Number(row.sequence_number),
+    client_sequence_number: Number(row.client_sequence_number),
     created_at: (row.created_at as Date).toISOString(),
     first_anchor_l2_id: row.first_anchor_l2_id as string | null,
     latest_anchor_l2_id: row.latest_anchor_l2_id as string | null,
@@ -53,9 +57,19 @@ export async function createEntry(
   const entryId = randomUUID();
   const dataHash = computeHash(entryId, payload);
 
+  // Assign the per-client number atomically: the counter UPSERT locks the
+  // client's row, serialising concurrent inserts for that client without gaps
+  // or collisions, then the entry is inserted with the returned number.
   const result = await pool.query(
-    `INSERT INTO entries (id, client_id, payload, data_hash, tags)
-     VALUES ($1, $2, $3, $4, $5)
+    `WITH seq AS (
+       INSERT INTO client_entry_counters (client_id, last_seq)
+       VALUES ($2, 1)
+       ON CONFLICT (client_id)
+       DO UPDATE SET last_seq = client_entry_counters.last_seq + 1
+       RETURNING last_seq
+     )
+     INSERT INTO entries (id, client_id, payload, data_hash, tags, client_sequence_number)
+     SELECT $1, $2, $3, $4, $5, seq.last_seq FROM seq
      RETURNING *`,
     [entryId, clientId, JSON.stringify(payload), dataHash, tags],
   );
@@ -66,7 +80,8 @@ export async function createEntry(
 export async function getEntryById(id: string): Promise<Entry | null> {
   const result = await pool.query(
     `SELECT id, client_id, payload, data_hash, tags, sequence_number,
-            created_at, first_anchor_l2_id, latest_anchor_l2_id, status
+            client_sequence_number, created_at, first_anchor_l2_id,
+            latest_anchor_l2_id, status
      FROM entries WHERE id = $1`,
     [id],
   );

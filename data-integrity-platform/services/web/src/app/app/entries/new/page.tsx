@@ -13,7 +13,11 @@ export default async function NewEntryPage() {
   const user = await requireUser();
   const key = await getClientApiKey(user.id);
 
-  const builtin = builtinTemplatesFor(user.workspace);
+  // Admins are not tied to a single workspace: they get every built-in model.
+  const builtin =
+    user.role === "admin"
+      ? builtinTemplatesFor(null)
+      : builtinTemplatesFor(user.workspace);
   const custom = key ? await listUserTemplates(user.id) : [];
 
   return (

@@ -1,9 +1,21 @@
 import { pool } from "../db/client";
-import { config } from "../config";
+import { config, type BlockchainConfig } from "../config";
 import { logger } from "../utils/logger";
 import { getHashAlgorithm } from "../shared/hash";
 import { MerkleTree } from "../merkle/tree";
 import { timestampAnchor, type TimestampToken } from "./timestamp.service";
+
+/**
+ * On-chain anchoring is active for a layer only when an RPC, a signing key and a
+ * contract address are all configured (mirrors blockchain/client isLayerConfigured).
+ * When active, entries progress to `anchored_l2`/`anchored_l1` only once the
+ * blockchain transaction is confirmed on-chain (handled by the processor).
+ * When inactive (e.g. local/dev), there is nothing to confirm, so anchors are
+ * marked confirmed and entries progress immediately.
+ */
+function isOnChainEnabled(bc: BlockchainConfig): boolean {
+  return !!(bc.rpc_url && bc.private_key && bc.contract_address);
+}
 
 export interface AnchorL2Result {
   anchored: boolean;
@@ -41,15 +53,18 @@ export interface AnchorL1Result {
  * crée l'ancrage L2 et génère le fichier de preuve.
  */
 export async function performAnchorL2(): Promise<AnchorL2Result> {
+  const onChain = isOnChainEnabled(config.l2.blockchain);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
-    // 1. Fetch pending entries with row lock
+    // 1. Fetch entries awaiting an L2 anchor with row lock. Entries already
+    //    assigned to an anchor (latest_anchor_l2_id set) but still `pending` are
+    //    awaiting on-chain confirmation — they must not be re-anchored.
     const entriesRes = await client.query(
       `SELECT id, data_hash, sequence_number
        FROM entries
-       WHERE status = 'pending'
+       WHERE status = 'pending' AND latest_anchor_l2_id IS NULL
        ORDER BY sequence_number ASC
        FOR UPDATE SKIP LOCKED`,
     );
@@ -77,12 +92,14 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
       paddedSize,
     };
 
-    // 3. Insert L2 anchor
+    // 3. Insert L2 anchor. Off-chain: immediately `confirmed`. On-chain: stays
+    //    `pending` until the blockchain transaction is confirmed.
+    const anchorStatus = onChain ? "pending" : "confirmed";
     const anchorRes = await client.query(
       `INSERT INTO anchors_l2 (chain, merkle_root, tree_size, tree_config, status, hash_algorithm)
-       VALUES ($1, $2, $3, $4, 'confirmed', $5)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
-      [config.l2.blockchain.chain, result.root, result.treeSize, JSON.stringify(treeConfig), getHashAlgorithm()],
+      [config.l2.blockchain.chain, result.root, result.treeSize, JSON.stringify(treeConfig), anchorStatus, getHashAlgorithm()],
     );
 
     const anchor = anchorRes.rows[0];
@@ -98,11 +115,13 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
       );
     }
 
-    // 5. Update entries
+    // 5. Update entries. Always record the anchor link; only promote to
+    //    `anchored_l2` now when off-chain (on-chain promotion happens on
+    //    transaction confirmation, in the blockchain processor).
     const entryIds = entries.map((e) => e.id);
     await client.query(
       `UPDATE entries
-       SET status = 'anchored_l2',
+       SET ${onChain ? "" : "status = 'anchored_l2',"}
            first_anchor_l2_id = COALESCE(first_anchor_l2_id, $1),
            latest_anchor_l2_id = $1
        WHERE id = ANY($2)`,
@@ -111,7 +130,7 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
 
     // 6. Queue blockchain transaction
     const l2bc = config.l2.blockchain;
-    if (l2bc.contract_address) {
+    if (onChain) {
       await client.query(
         `INSERT INTO blockchain_transactions (layer, anchor_id, merkle_root, chain, chain_id, contract_address)
          VALUES ('l2', $1, $2, $3, $4, $5)`,
@@ -159,11 +178,14 @@ export async function performAnchorL2(): Promise<AnchorL2Result> {
  * crée l'ancrage L1 et met à jour les entries en anchored_l1.
  */
 export async function performAnchorL1(): Promise<AnchorL1Result> {
+  const onChain = isOnChainEnabled(config.l1.blockchain);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
-    // 1. Fetch L2 anchors not yet included in any L1 anchor
+    // 1. Fetch L2 anchors not yet included in any L1 anchor. Only `confirmed` L2
+    //    anchors are eligible — when on-chain anchoring is active this means the
+    //    L2 transaction has been confirmed on-chain.
     const l2Res = await client.query(
       `SELECT id, merkle_root
        FROM anchors_l2
@@ -194,12 +216,14 @@ export async function performAnchorL1(): Promise<AnchorL1Result> {
       paddedSize,
     };
 
-    // 3. Insert L1 anchor
+    // 3. Insert L1 anchor. Off-chain: immediately `confirmed`. On-chain: stays
+    //    `pending` until the blockchain transaction is confirmed.
+    const anchorStatus = onChain ? "pending" : "confirmed";
     const anchorRes = await client.query(
       `INSERT INTO anchors_l1 (chain, merkle_root, tree_size, tree_config, status, hash_algorithm)
-       VALUES ($1, $2, $3, $4, 'confirmed', $5)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
-      [config.l1.blockchain.chain, result.root, result.treeSize, JSON.stringify(treeConfig), getHashAlgorithm()],
+      [config.l1.blockchain.chain, result.root, result.treeSize, JSON.stringify(treeConfig), anchorStatus, getHashAlgorithm()],
     );
 
     const anchor = anchorRes.rows[0];
@@ -222,18 +246,31 @@ export async function performAnchorL1(): Promise<AnchorL1Result> {
       [anchorL1Id, l2Ids],
     );
 
-    // 6. Update all entries belonging to these L2 anchors to anchored_l1
-    const entriesCountRes = await client.query(
-      `UPDATE entries
-       SET status = 'anchored_l1'
-       WHERE latest_anchor_l2_id = ANY($1) AND status = 'anchored_l2'`,
-      [l2Ids],
-    );
-    const entriesCount = entriesCountRes.rowCount || 0;
+    // 6. Promote entries belonging to these L2 anchors to anchored_l1 — but only
+    //    off-chain. On-chain, promotion waits for the L1 transaction confirmation
+    //    (blockchain processor); here we just count the entries that will follow.
+    let entriesCount: number;
+    if (onChain) {
+      const cntRes = await client.query(
+        `SELECT COUNT(*)::int AS count
+         FROM entries
+         WHERE latest_anchor_l2_id = ANY($1) AND status = 'anchored_l2'`,
+        [l2Ids],
+      );
+      entriesCount = cntRes.rows[0]?.count ?? 0;
+    } else {
+      const entriesCountRes = await client.query(
+        `UPDATE entries
+         SET status = 'anchored_l1'
+         WHERE latest_anchor_l2_id = ANY($1) AND status = 'anchored_l2'`,
+        [l2Ids],
+      );
+      entriesCount = entriesCountRes.rowCount || 0;
+    }
 
     // 7. Queue blockchain transaction
     const l1bc = config.l1.blockchain;
-    if (l1bc.contract_address) {
+    if (onChain) {
       await client.query(
         `INSERT INTO blockchain_transactions (layer, anchor_id, merkle_root, chain, chain_id, contract_address)
          VALUES ('l1', $1, $2, $3, $4, $5)`,

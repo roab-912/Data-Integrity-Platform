@@ -15,10 +15,15 @@ export default function AdminUserLimitForm({
   userId,
   writeLimit,
   proofLimit,
+  writeFloor = 1,
+  proofFloor = 1,
 }: {
   userId: string;
   writeLimit: number | null;
   proofLimit: number | null;
+  // Minimum values the admin cannot go below (the user's subscription plan).
+  writeFloor?: number;
+  proofFloor?: number;
 }) {
   const router = useRouter();
   const [writes, setWrites] = useState(writeLimit?.toString() ?? "");
@@ -60,6 +65,10 @@ export default function AdminUserLimitForm({
       setError("Entiers ≥ 1");
       return;
     }
+    if (w < writeFloor || p < proofFloor) {
+      setError(`Min. abonnement : ${writeFloor} écritures / ${proofFloor} preuves`);
+      return;
+    }
     void save({ monthly_write_limit: w, monthly_proof_limit: p });
   }
 
@@ -74,17 +83,19 @@ export default function AdminUserLimitForm({
       <label style={row}>
         <span style={lbl}>Écritures</span>
         <input
-          type="number" min={1} value={writes}
+          type="number" min={writeFloor} value={writes}
           onChange={(e) => setWrites(e.target.value)}
           className="input tnum" style={inputStyle}
+          title={`Minimum (abonnement) : ${writeFloor}`}
         />
       </label>
       <label style={row}>
         <span style={lbl}>Preuves</span>
         <input
-          type="number" min={1} value={proofs}
+          type="number" min={proofFloor} value={proofs}
           onChange={(e) => setProofs(e.target.value)}
           className="input tnum" style={inputStyle}
+          title={`Minimum (abonnement) : ${proofFloor}`}
         />
       </label>
       <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>

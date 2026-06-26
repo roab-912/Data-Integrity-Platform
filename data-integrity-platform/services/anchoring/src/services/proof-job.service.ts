@@ -179,7 +179,8 @@ async function queryEntries(filters: ProofJobFilters) {
 
   const res = await pool.query(
     `SELECT e.id, e.client_id, e.payload, e.data_hash, e.tags,
-            e.created_at, e.sequence_number, e.latest_anchor_l2_id,
+            e.created_at, e.sequence_number, e.client_sequence_number,
+            e.latest_anchor_l2_id,
             al2.l1_anchor_id,
             ae.merkle_path AS l2_merkle_path
      FROM entries e
@@ -281,7 +282,9 @@ async function generateClientProof(
       data_hash: e.data_hash,
       tags: (e.tags as string[]) ?? [],
       created_at: e.created_at instanceof Date ? e.created_at.toISOString() : e.created_at,
-      sequence_number: Number(e.sequence_number),
+      // Per-client number (the user-facing one); the global counter is never
+      // exposed in the proof to avoid leaking other clients' write volume.
+      sequence_number: Number(e.client_sequence_number),
       l2_anchor_id: e.latest_anchor_l2_id,
       l2_merkle_proof: { siblings: e.l2_merkle_path ?? [] },
       l1_anchor_id: l1AnchorId,

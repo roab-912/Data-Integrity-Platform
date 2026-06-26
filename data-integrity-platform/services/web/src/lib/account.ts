@@ -25,8 +25,8 @@ export async function exportAccountData(user: User): Promise<Record<string, unkn
       [user.id],
     ),
     pool.query(
-      `SELECT id, sequence_number, status, tags, data_hash, payload, created_at
-       FROM entries WHERE client_id = $1 ORDER BY sequence_number ASC`,
+      `SELECT id, client_sequence_number AS numero, status, tags, data_hash, payload, created_at
+       FROM entries WHERE client_id = $1 ORDER BY client_sequence_number ASC`,
       [user.client_id],
     ),
     pool.query(

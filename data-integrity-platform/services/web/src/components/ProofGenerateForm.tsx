@@ -37,9 +37,12 @@ export default function ProofGenerateForm() {
       return;
     }
 
+    // A <input type="date"> yields "YYYY-MM-DD". Treat the range as inclusive of
+    // whole days: "from" starts at 00:00:00 and "to" ends at 23:59:59.999 (UTC).
+    // Picking the same date for both therefore covers every entry of that day.
     const payload: ProofPayload = {};
-    if (from) payload.from = new Date(from).toISOString();
-    if (to) payload.to = new Date(to).toISOString();
+    if (from) payload.from = `${from}T00:00:00.000Z`;
+    if (to) payload.to = `${to}T23:59:59.999Z`;
     if (tags.length) payload.tags = tags;
 
     // Fetch how many entries match BEFORE creating anything, then confirm.

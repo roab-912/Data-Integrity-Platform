@@ -100,6 +100,9 @@ export interface AdminUserRow {
   writes_this_month: number;
   monthly_proof_limit: number | null;
   proofs_this_month: number;
+  // Plan minimums (floor an admin cannot go below). Null when no plan.
+  plan_write_limit: number | null;
+  plan_proof_limit: number | null;
 }
 
 export async function listAdminUsers(limit = 100): Promise<AdminUserRow[]> {
@@ -107,6 +110,8 @@ export async function listAdminUsers(limit = 100): Promise<AdminUserRow[]> {
     `SELECT u.id, u.email, u.role, u.client_id, u.created_at,
             s.plan_id, p.name AS plan_name, s.status AS sub_status,
             s.current_period_end,
+            p.monthly_write_limit AS plan_write_limit,
+            p.monthly_proof_limit AS plan_proof_limit,
             k.monthly_write_limit, k.monthly_proof_limit,
             COALESCE(usg.write_count, 0) AS writes_this_month,
             COALESCE(usg.proof_count, 0) AS proofs_this_month
@@ -135,6 +140,10 @@ export async function listAdminUsers(limit = 100): Promise<AdminUserRow[]> {
     monthly_proof_limit:
       r.monthly_proof_limit === null ? null : Number(r.monthly_proof_limit),
     proofs_this_month: Number(r.proofs_this_month),
+    plan_write_limit:
+      r.plan_write_limit === null ? null : Number(r.plan_write_limit),
+    plan_proof_limit:
+      r.plan_proof_limit === null ? null : Number(r.plan_proof_limit),
   }));
 }
 
