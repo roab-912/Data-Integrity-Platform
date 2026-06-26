@@ -22,8 +22,8 @@ export default async function ProofsPage() {
       <h2 className="section-title">Vérifier une preuve</h2>
       <section className="card">
         <p className="muted" style={{ marginTop: 0, fontSize: "0.9rem" }}>
-          Déposez un fichier <code>client_proof.json</code> pour contrôler son intégrité
-          cryptographique et sa présence on-chain. La vérification est gratuite.
+          Déposez votre preuve (PDF ou <code>client_proof.json</code>) pour contrôler son
+          intégrité cryptographique et sa présence on-chain. La vérification est gratuite.
         </p>
         <VerifyWidget />
       </section>

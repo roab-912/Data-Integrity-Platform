@@ -41,9 +41,10 @@ export default function DownloadPage() {
           </a>
         </div>
         <p style={{ color: "var(--muted)", fontSize: "0.85rem", marginTop: "0.6rem" }}>
-          Double-cliquez sur l&apos;exécutable, choisissez votre fichier{" "}
-          <code>client_proof.json</code>, puis lancez la vérification. Les URL RPC
-          (Ethereum Sepolia pour la L1, Arbitrum Sepolia pour la L2) sont pré-remplies.
+          Double-cliquez sur l&apos;exécutable, choisissez votre preuve (le{" "}
+          <strong>PDF</strong> téléchargé ou un fichier <code>client_proof.json</code>),
+          puis lancez la vérification. Les URL RPC (Ethereum Sepolia pour la L1,
+          Arbitrum Sepolia pour la L2) sont pré-remplies.
         </p>
 
         <h2 className="section-title">Vérification en ligne</h2>

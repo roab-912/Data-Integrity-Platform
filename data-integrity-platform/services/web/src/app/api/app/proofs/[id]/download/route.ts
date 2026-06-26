@@ -34,14 +34,15 @@ export async function GET(
     return NextResponse.json(body, { status: upstream.status });
   }
 
-  const content = await upstream.text();
+  // The proof is a (binary) PDF — pass the bytes through untouched.
+  const content = await upstream.arrayBuffer();
   return new NextResponse(content, {
     status: 200,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": upstream.headers.get("content-type") || "application/pdf",
       "Content-Disposition":
         upstream.headers.get("content-disposition") ||
-        `attachment; filename="proof_${id}.json"`,
+        `attachment; filename="proof_${id}.pdf"`,
     },
   });
 }

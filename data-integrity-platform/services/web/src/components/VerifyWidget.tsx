@@ -101,12 +101,12 @@ export default function VerifyWidget() {
       >
         <input
           type="file"
-          accept="application/json,.json"
+          accept="application/pdf,.pdf,application/json,.json"
           onChange={(e) => { setProofFile(e.target.files?.[0] ?? null); setResult(null); }}
           style={{ display: "none" }}
         />
         <div style={{ fontWeight: 600 }}>
-          {proofFile ? `Preuve : ${proofFile.name}` : "Choisir un fichier de preuve (.json)"}
+          {proofFile ? `Preuve : ${proofFile.name}` : "Choisir un fichier de preuve (.pdf ou .json)"}
         </div>
         <div style={{ color: "var(--muted)", fontSize: "0.85rem", marginTop: "0.35rem" }}>
           La vérification est gratuite et ne nécessite aucun compte.

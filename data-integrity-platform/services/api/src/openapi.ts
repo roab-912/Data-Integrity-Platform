@@ -931,7 +931,10 @@ export const openApiDocument: OpenAPIV3.Document = {
         tags: ["Preuves"],
         summary: "Telecharger le fichier de preuve genere",
         description:
-          "Telecharge le fichier de preuve au format JSON genere par le job.\n\n" +
+          "Telecharge le fichier de preuve au format PDF genere par le job. " +
+          "Le PDF presente un resume lisible de la preuve et contient la preuve " +
+          "complete au format `client_proof` (JSON) embarquee en piece jointe " +
+          "(`proof.json`) ; c'est ce JSON qui est extrait et controle lors de la verification.\n\n" +
           "Le fichier n'est disponible que lorsque le job est en statut `ready`. " +
           "Le header Content-Disposition est positionne pour forcer le telechargement.",
         parameters: [
@@ -939,16 +942,16 @@ export const openApiDocument: OpenAPIV3.Document = {
         ],
         responses: {
           "200": {
-            description: "Fichier de preuve JSON.",
+            description: "Fichier de preuve PDF (JSON client_proof embarque en piece jointe).",
             content: {
-              "application/json": {
-                schema: { type: "object", description: "Fichier de preuve au format client_proof." },
+              "application/pdf": {
+                schema: { type: "string", format: "binary", description: "PDF de preuve avec le JSON client_proof embarque." },
               },
             },
             headers: {
               "Content-Disposition": {
                 schema: { type: "string" },
-                description: "attachment; filename=\"proof-<job_id>.json\"",
+                description: "attachment; filename=\"proof_<client_id>_<job_id>.pdf\"",
               },
             },
           },
@@ -1254,7 +1257,7 @@ export const openApiDocument: OpenAPIV3.Document = {
           "- **single_entry_proof** : Preuve individuelle (L2 + L1 optionnel).\n" +
           "- **l2_anchor_proof** : Batch d'ecritures d'un ancrage L2.\n" +
           "- **l1_anchor_proof** : Batch d'ancrages L2 d'un ancrage L1.\n\n" +
-          "**Formats acceptes :** `application/json` ou `multipart/form-data` (champ `file` contenant le fichier JSON de preuve).\n\n" +
+          "**Formats acceptes :** `application/json` ou `multipart/form-data` (champ `file` contenant le fichier de preuve, soit le JSON `client_proof`, soit le PDF genere dont le JSON est extrait automatiquement de la piece jointe `proof.json`).\n\n" +
           "Le body peut etre envoye directement ou dans une enveloppe `{ data: ... }`.\n\n" +
           "**Verifications effectuees :**\n" +
           "1. Recalcul du data_hash depuis l'entry_id + payload (keccak-256 ou sha-256, detecte depuis le descripteur hash_algorithm de la preuve)\n" +
@@ -1273,7 +1276,7 @@ export const openApiDocument: OpenAPIV3.Document = {
                 type: "object",
                 required: ["file"],
                 properties: {
-                  file: { type: "string", format: "binary", description: "Fichier JSON de preuve a verifier." },
+                  file: { type: "string", format: "binary", description: "Fichier de preuve a verifier : JSON `client_proof` ou PDF genere (le JSON est extrait de la piece jointe `proof.json`)." },
                 },
               },
             },

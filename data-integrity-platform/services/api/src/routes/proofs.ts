@@ -4,7 +4,7 @@ import path from "path";
 import fs from "fs/promises";
 import { pool } from "../db/client";
 import { AppError } from "../middleware/error";
-import { hashUtf8 } from "../shared/hash";
+import { hashBytes } from "../shared/hash";
 import { isValidUUID } from "../utils/validation";
 import { checkAndIncrementProofQuota } from "../services/quota.service";
 
@@ -399,21 +399,21 @@ router.get(
         throw new AppError(403, "Invalid file path");
       }
 
-      let fileContent: string;
+      let fileContent: Buffer;
       try {
-        fileContent = await fs.readFile(filePath, "utf-8");
+        fileContent = await fs.readFile(filePath);
       } catch {
         throw new AppError(404, "Proof file not found on disk");
       }
 
-      // Verify hash
-      const computedHash = hashUtf8(fileContent);
+      // Verify hash over the raw bytes of the delivered PDF
+      const computedHash = hashBytes(fileContent);
       if (computedHash !== row.file_hash) {
         throw new AppError(500, "File integrity check failed: hash mismatch");
       }
 
-      const fileName = `proof_${row.client_id}_${row.id}.json`;
-      res.setHeader("Content-Type", "application/json");
+      const fileName = `proof_${row.client_id}_${row.id}.pdf`;
+      res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
       res.send(fileContent);
     } catch (err) {

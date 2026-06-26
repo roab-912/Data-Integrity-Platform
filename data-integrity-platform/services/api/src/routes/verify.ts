@@ -14,6 +14,7 @@ import {
 import { hashBytesWithAlgo } from "../shared/hash";
 import type { SupportedHashAlgorithm } from "../shared/hash";
 import { anchoringHeaders } from "../utils/anchoring-fetch";
+import { isPdf, extractJsonFromPdf } from "../utils/pdf-extract";
 
 const router = Router();
 
@@ -39,11 +40,13 @@ function fileFilter(
   }
   if (
     file.mimetype === "application/json" ||
-    file.originalname.endsWith(".json")
+    file.originalname.endsWith(".json") ||
+    file.mimetype === "application/pdf" ||
+    file.originalname.endsWith(".pdf")
   ) {
     cb(null, true);
   } else {
-    cb(new AppError(400, "Only JSON files are accepted"));
+    cb(new AppError(400, "Only JSON or PDF proof files are accepted"));
   }
 }
 
@@ -149,12 +152,28 @@ router.post(
       let rawBody: unknown;
 
       if (proofFile) {
-        // Multipart upload — read JSON from temp file (async, non-blocking)
-        const fileContent = await fs.readFile(proofFile.path, "utf-8");
+        // Multipart upload — read raw bytes. A proof file may be either the
+        // JSON proof directly, or a PDF with the JSON embedded as an attachment.
+        const fileBuffer = await fs.readFile(proofFile.path);
+
+        let jsonText: string;
+        if (isPdf(fileBuffer)) {
+          const extracted = await extractJsonFromPdf(fileBuffer).catch(() => null);
+          if (!extracted) {
+            throw new AppError(
+              400,
+              "Le PDF ne contient aucune preuve JSON embarquee (proof.json)",
+            );
+          }
+          jsonText = extracted;
+        } else {
+          jsonText = fileBuffer.toString("utf-8");
+        }
+
         try {
-          rawBody = JSON.parse(fileContent);
+          rawBody = JSON.parse(jsonText);
         } catch {
-          throw new AppError(400, "Uploaded file is not valid JSON");
+          throw new AppError(400, "Uploaded file is not a valid proof (invalid JSON)");
         }
       } else {
         // JSON body — accept direct or wrapped in { data: ... }

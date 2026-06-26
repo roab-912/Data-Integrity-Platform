@@ -1,7 +1,10 @@
 # Vérificateur de preuve — Interface graphique
 
 Programme **autonome** (un seul fichier Python, **aucune dépendance pip**) pour
-vérifier un fichier `client_proof.json` émis par la Data Integrity Platform.
+vérifier une preuve émise par la Data Integrity Platform — soit le **PDF** généré
+(qui contient la preuve `client_proof` en pièce jointe `proof.json`), soit le
+fichier `client_proof.json` brut. Le JSON est extrait automatiquement du PDF
+(décompression `zlib` de la stdlib, sans aucune dépendance externe).
 
 ## Lancer
 
@@ -16,7 +19,8 @@ Prérequis : Python 3.8+ (Tkinter est inclus dans l'installateur officiel Python
 
 ## Utilisation
 
-1. **Parcourir…** → choisir le fichier `client_proof.json`.
+1. **Parcourir…** → choisir votre preuve : le **PDF** téléchargé depuis la
+   plateforme, ou un fichier `client_proof.json`.
 2. Deux URL RPC publiques et gratuites sont pré-remplies :
    - **L1** (Ethereum Sepolia) : `https://ethereum-sepolia-rpc.publicnode.com`
    - **L2** (Arbitrum Sepolia) : `https://arbitrum-sepolia-rpc.publicnode.com`

@@ -36,6 +36,7 @@
 
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { isPdf, extractJsonFromPdf } from "../../utils/pdf-extract";
 
 // ── Configuration ────────────────────────────────────────────────────────────
 
@@ -438,14 +439,22 @@ describe("E2E Lifecycle", () => {
       (res.headers.get("content-disposition") ?? "").includes("attachment"),
       "Expected Content-Disposition: attachment",
     );
-    const text = await res.text();
-    proofContent = JSON.parse(text);
+    assert.ok(
+      (res.headers.get("content-type") ?? "").includes("application/pdf"),
+      "Expected a PDF proof file",
+    );
+    // The proof is a PDF with the client_proof JSON embedded as an attachment.
+    const pdfBuffer = Buffer.from(await res.arrayBuffer());
+    assert.ok(isPdf(pdfBuffer), "Downloaded file is not a PDF");
+    const embedded = await extractJsonFromPdf(pdfBuffer);
+    assert.ok(embedded, "PDF has no embedded proof.json");
+    proofContent = JSON.parse(embedded as string);
     assert.equal(
       (proofContent as { type: string }).type,
       "client_proof",
       `Expected type=client_proof`,
     );
-    console.log("  ✓ Proof file downloaded and parsed");
+    console.log("  ✓ Proof PDF downloaded, JSON extracted and parsed");
   });
 
   // ── 14. Verify proof ───────────────────────────────────────────────────────

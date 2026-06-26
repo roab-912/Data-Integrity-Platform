@@ -12,9 +12,9 @@ export default function VerifyPage() {
         <span className="eyebrow">Vérification</span>
         <h1 style={{ fontSize: "2rem", margin: "0 0 0.5rem" }}>Vérifier une preuve</h1>
         <p style={{ color: "var(--muted)", margin: 0 }}>
-          Déposez un fichier de preuve <code>client_proof.json</code> pour vérifier son
-          intégrité cryptographique et son ancrage on-chain. Vous pouvez aussi vérifier
-          hors-ligne avec le{" "}
+          Déposez votre preuve (PDF ou <code>client_proof.json</code>) pour vérifier son
+          intégrité cryptographique et son ancrage on-chain. Le JSON est extrait
+          automatiquement du PDF. Vous pouvez aussi vérifier hors-ligne avec le{" "}
           <Link href="/download">vérificateur téléchargeable</Link>.
         </p>
         <div style={{ marginTop: "2rem" }}>

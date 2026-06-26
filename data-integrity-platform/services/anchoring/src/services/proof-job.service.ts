@@ -3,9 +3,10 @@ import path from "path";
 import { pool } from "../db/client";
 import { config } from "../config";
 import { logger } from "../utils/logger";
-import { hashUtf8, getAlgorithmDescriptor } from "../shared/hash";
+import { hashBytes, getAlgorithmDescriptor } from "../shared/hash";
 import { getTimestampsForAnchors } from "./timestamp.service";
 import { getSigningService } from "./signing.service";
+import { buildProofPdf } from "./proof-pdf.service";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -404,13 +405,18 @@ async function generateClientProof(
   }
   const outDir = path.join(config.proofDir, "client", clientId);
   await fs.mkdir(outDir, { recursive: true });
-  const filePath = path.join(outDir, `${jobId}.json`);
-  const content = JSON.stringify(signedProof, null, 2);
-  await fs.writeFile(filePath, content, "utf-8");
 
-  // 11. Compute hash and size
-  const fileHash = hashUtf8(content);
-  const fileSize = Buffer.byteLength(content, "utf-8");
+  // The JSON proof is embedded inside a human-readable PDF, which becomes the
+  // user-facing artifact. Verification re-extracts this exact JSON from the PDF.
+  const content = JSON.stringify(signedProof, null, 2);
+  const pdfBytes = await buildProofPdf(signedProof, content);
+
+  const filePath = path.join(outDir, `${jobId}.pdf`);
+  await fs.writeFile(filePath, pdfBytes);
+
+  // 11. Compute hash and size over the delivered PDF bytes
+  const fileHash = hashBytes(pdfBytes);
+  const fileSize = pdfBytes.byteLength;
 
   return { filePath, fileHash, fileSize, entriesCount: entries.length };
 }

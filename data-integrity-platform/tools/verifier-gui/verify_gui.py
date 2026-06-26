@@ -22,9 +22,11 @@ import hashlib
 import json
 import math
 import os
+import re
 import threading
 import tkinter as tk
 import urllib.request
+import zlib
 from tkinter import filedialog, scrolledtext, ttk
 
 # Optional native keccak-256 (pycryptodome). The pure-Python Keccak256 below is
@@ -205,6 +207,60 @@ def human_size(n: int) -> str:
     if n >= 1024:
         return f"{n / 1024:.1f} Ko"
     return f"{n} o"
+
+
+# ─────────────────────────────────────────────────────────────────────
+# Lecture d'une preuve : JSON brut OU PDF (le JSON est embarqué en pièce
+# jointe "proof.json"). L'extraction PDF est en pur Python (zlib stdlib) :
+# on inflate chaque flux du PDF et on retient celui qui parse en client_proof.
+# ─────────────────────────────────────────────────────────────────────
+
+def _iter_stream_payloads(raw: bytes):
+    """Renvoie les décodages plausibles d'un flux PDF : d'abord FlateDecode
+    (cas de pdf-lib, en-tête zlib), puis le flux brut tel quel."""
+    try:
+        yield zlib.decompressobj().decompress(raw)
+    except Exception:  # noqa: BLE001
+        pass
+    yield raw
+
+
+def extract_proof_json_from_pdf(data: bytes) -> dict:
+    """Extrait la preuve JSON embarquée d'un PDF généré par la plateforme.
+    Pur stdlib, aucune dépendance : on parcourt les flux `stream … endstream`,
+    on les inflate et on retient le premier qui parse en `client_proof`."""
+    fallback = None
+    for m in re.finditer(rb"stream\r?\n", data):
+        start = m.end()
+        end = data.find(b"endstream", start)
+        if end == -1:
+            continue
+        raw = data[start:end]
+        for blob in _iter_stream_payloads(raw):
+            text = blob.decode("utf-8", "ignore").strip()
+            if not text.startswith("{") or "client_proof" not in text:
+                continue
+            try:
+                obj = json.loads(text)
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(obj, dict) and obj.get("type") == "client_proof":
+                return obj
+            if fallback is None and isinstance(obj, dict):
+                fallback = obj
+    if fallback is not None:
+        return fallback
+    raise ValueError("aucune preuve JSON (proof.json) trouvée dans le PDF")
+
+
+def load_proof(path: str) -> tuple:
+    """Charge une preuve depuis un fichier .json ou .pdf.
+    Renvoie (proof_dict, from_pdf)."""
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    if raw[:5].startswith(b"%PDF") or path.lower().endswith(".pdf"):
+        return extract_proof_json_from_pdf(raw), True
+    return json.loads(raw.decode("utf-8")), False
 
 
 def data_hash(entry_id: str, canonical: str, algo: str) -> str:
@@ -609,84 +665,202 @@ def _verify_ecdsa_p256(pem: str, message: bytes, signature: bytes):
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Interface graphique
+# Interface graphique — palette alignée sur le design web (globals.css)
 # ─────────────────────────────────────────────────────────────────────
+
+PALETTE = {
+    "bg": "#f6f8fa",
+    "surface": "#ffffff",
+    "surface2": "#eef1f5",
+    "fg": "#0f1722",
+    "muted": "#5a6573",
+    "accent": "#0d9488",
+    "accent_strong": "#0f766e",
+    "accent_disabled": "#9fc7c2",
+    "on_accent": "#ffffff",
+    "banner_sub": "#d7f0ec",
+    "success": "#16a34a",
+    "warning": "#d97706",
+    "danger": "#e11d48",
+    "info": "#0284c7",
+    "border": "#e3e8ee",
+    "border_strong": "#cdd5df",
+}
+
+UI_FONT = "Segoe UI"
+MONO_FONT = "Consolas"
+
 
 class VerifierGUI:
     def __init__(self, root):
         self.root = root
+        self.C = PALETTE
         root.title("Data Integrity Platform — Vérificateur de preuve")
-        root.geometry("860x640")
-        root.minsize(720, 520)
+        root.geometry("900x680")
+        root.minsize(740, 540)
+        root.configure(bg=self.C["bg"])
 
-        pad = {"padx": 10, "pady": 6}
+        self._setup_style()
+        C = self.C
 
-        # Fichier de preuve
-        frm_file = ttk.LabelFrame(root, text="Fichier de preuve")
+        # ── Bannière (accent, cohérente avec l'en-tête du site et du PDF) ──
+        banner = tk.Frame(root, bg=C["accent"])
+        banner.pack(fill="x")
+        banner_in = tk.Frame(banner, bg=C["accent"])
+        banner_in.pack(fill="x", padx=18, pady=14)
+        tk.Label(
+            banner_in, text="Vérificateur de preuve", bg=C["accent"],
+            fg=C["on_accent"], font=(UI_FONT, 17, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            banner_in, text="Data Integrity Platform · vérification hors-ligne",
+            bg=C["accent"], fg=C["banner_sub"], font=(UI_FONT, 10),
+        ).pack(anchor="w")
+
+        pad = {"padx": 14, "pady": 7}
+
+        # Fichier de preuve (PDF ou JSON)
+        frm_file = ttk.LabelFrame(root, text="Fichier de preuve (PDF ou JSON)", style="Card.TLabelframe")
         frm_file.pack(fill="x", **pad)
         self.file_var = tk.StringVar()
-        ttk.Entry(frm_file, textvariable=self.file_var).pack(side="left", fill="x", expand=True, padx=8, pady=8)
-        ttk.Button(frm_file, text="Parcourir…", command=self.browse).pack(side="left", padx=8, pady=8)
+        ttk.Entry(frm_file, textvariable=self.file_var).pack(side="left", fill="x", expand=True, padx=10, pady=10)
+        ttk.Button(frm_file, text="Parcourir…", command=self.browse).pack(side="left", padx=(0, 10), pady=10)
 
         # Fichier original (optionnel) — pour les preuves de fichiers ancrés
-        frm_orig = ttk.LabelFrame(root, text="Fichier original (optionnel)")
+        frm_orig = ttk.LabelFrame(root, text="Fichier original (optionnel)", style="Card.TLabelframe")
         frm_orig.pack(fill="x", **pad)
         self.orig_var = tk.StringVar()
-        ttk.Entry(frm_orig, textvariable=self.orig_var).pack(side="left", fill="x", expand=True, padx=8, pady=8)
-        ttk.Button(frm_orig, text="Parcourir…", command=self.browse_original).pack(side="left", padx=8, pady=8)
+        ttk.Entry(frm_orig, textvariable=self.orig_var).pack(side="left", fill="x", expand=True, padx=10, pady=10)
+        ttk.Button(frm_orig, text="Parcourir…", command=self.browse_original).pack(side="left", padx=(0, 10), pady=10)
 
         # RPC — un champ par couche (les ancres sont routées par chain_id)
-        frm_rpc = ttk.LabelFrame(root, text="Vérification on-chain")
+        frm_rpc = ttk.LabelFrame(root, text="Vérification on-chain", style="Card.TLabelframe")
         frm_rpc.pack(fill="x", **pad)
 
-        row_l1 = ttk.Frame(frm_rpc)
-        row_l1.pack(fill="x", padx=8, pady=(8, 2))
-        ttk.Label(row_l1, text="RPC L1 (Ethereum Sepolia) :", width=26).pack(side="left")
+        row_l1 = ttk.Frame(frm_rpc, style="Card.TFrame")
+        row_l1.pack(fill="x", padx=10, pady=(10, 3))
+        ttk.Label(row_l1, text="RPC L1 (Ethereum Sepolia)", style="Card.TLabel", width=26).pack(side="left")
         self.rpc_l1_var = tk.StringVar(value=DEFAULT_RPC_L1)
         ttk.Entry(row_l1, textvariable=self.rpc_l1_var).pack(side="left", fill="x", expand=True, padx=4)
 
-        row_l2 = ttk.Frame(frm_rpc)
-        row_l2.pack(fill="x", padx=8, pady=(2, 4))
-        ttk.Label(row_l2, text="RPC L2 (Arbitrum Sepolia) :", width=26).pack(side="left")
+        row_l2 = ttk.Frame(frm_rpc, style="Card.TFrame")
+        row_l2.pack(fill="x", padx=10, pady=(3, 4))
+        ttk.Label(row_l2, text="RPC L2 (Arbitrum Sepolia)", style="Card.TLabel", width=26).pack(side="left")
         self.rpc_l2_var = tk.StringVar(value=DEFAULT_RPC_L2)
         ttk.Entry(row_l2, textvariable=self.rpc_l2_var).pack(side="left", fill="x", expand=True, padx=4)
 
         self.onchain_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(frm_rpc, text="Vérifier on-chain", variable=self.onchain_var).pack(anchor="w", padx=8, pady=(0, 6))
+        ttk.Checkbutton(
+            frm_rpc, text="Vérifier on-chain", variable=self.onchain_var,
+            style="Card.TCheckbutton",
+        ).pack(anchor="w", padx=10, pady=(2, 10))
 
         # Bouton + statut
-        frm_action = ttk.Frame(root)
+        frm_action = ttk.Frame(root, style="TFrame")
         frm_action.pack(fill="x", **pad)
-        self.verify_btn = ttk.Button(frm_action, text="Vérifier la preuve", command=self.run_verification)
-        self.verify_btn.pack(side="left", padx=8)
+        self.verify_btn = ttk.Button(
+            frm_action, text="Vérifier la preuve",
+            command=self.run_verification, style="Primary.TButton",
+        )
+        self.verify_btn.pack(side="left")
         self.status_var = tk.StringVar(value="Prêt.")
-        self.status_lbl = ttk.Label(frm_action, textvariable=self.status_var, font=("", 11, "bold"))
-        self.status_lbl.pack(side="left", padx=12)
+        self.status_lbl = ttk.Label(frm_action, textvariable=self.status_var, font=(UI_FONT, 11, "bold"))
+        self.status_lbl.pack(side="left", padx=14)
 
         # Barre de progression du hachage local du fichier original. Affichée
         # uniquement pendant le calcul de l'empreinte (fichiers volumineux).
-        self.frm_prog = ttk.Frame(root)
-        self.frm_prog.pack(fill="x", padx=10)
+        self.frm_prog = ttk.Frame(root, style="TFrame")
+        self.frm_prog.pack(fill="x", padx=14)
         self.progress_var = tk.DoubleVar(value=0.0)
         self.progress_bar = ttk.Progressbar(self.frm_prog, variable=self.progress_var, maximum=1000.0)
-        self.progress_lbl = ttk.Label(self.frm_prog, text="")
+        self.progress_lbl = ttk.Label(self.frm_prog, text="", style="Muted.TLabel")
         self._progress_visible = False
 
         # Journal
-        frm_log = ttk.LabelFrame(root, text="Étapes de vérification")
+        frm_log = ttk.LabelFrame(root, text="Étapes de vérification", style="Card.TLabelframe")
         frm_log.pack(fill="both", expand=True, **pad)
-        self.log = scrolledtext.ScrolledText(frm_log, wrap="word", font=("Consolas", 10), state="disabled")
-        self.log.pack(fill="both", expand=True, padx=6, pady=6)
-        self.log.tag_config("ok", foreground="#137333")
-        self.log.tag_config("fail", foreground="#c5221f")
-        self.log.tag_config("warn", foreground="#b06000")
-        self.log.tag_config("info", foreground="#202124")
-        self.log.tag_config("head", foreground="#1a73e8", font=("Consolas", 11, "bold"))
+        self.log = scrolledtext.ScrolledText(
+            frm_log, wrap="word", font=(MONO_FONT, 10), state="disabled",
+            background=C["surface"], foreground=C["fg"],
+            relief="flat", borderwidth=0, highlightthickness=0,
+            insertbackground=C["fg"], padx=10, pady=8,
+        )
+        self.log.pack(fill="both", expand=True, padx=8, pady=8)
+        self.log.tag_config("ok", foreground=C["success"])
+        self.log.tag_config("fail", foreground=C["danger"])
+        self.log.tag_config("warn", foreground=C["warning"])
+        self.log.tag_config("info", foreground=C["fg"])
+        self.log.tag_config("head", foreground=C["accent_strong"], font=(MONO_FONT, 11, "bold"))
+
+    # ── Thème ttk aligné sur le design du projet ────────────────────────
+    def _setup_style(self):
+        C = self.C
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+
+        base = (UI_FONT, 10)
+        style.configure(".", background=C["bg"], foreground=C["fg"],
+                        font=base, bordercolor=C["border"], focuscolor=C["accent"])
+
+        # Frames / labels (canvas vs. cartes en surface)
+        style.configure("TFrame", background=C["bg"])
+        style.configure("Card.TFrame", background=C["surface"])
+        style.configure("TLabel", background=C["bg"], foreground=C["fg"], font=base)
+        style.configure("Card.TLabel", background=C["surface"], foreground=C["muted"], font=base)
+        style.configure("Muted.TLabel", background=C["bg"], foreground=C["muted"], font=(UI_FONT, 9))
+
+        # Cartes (LabelFrame) : fond surface, bord fin, titre discret
+        style.configure("Card.TLabelframe", background=C["surface"],
+                        bordercolor=C["border"], relief="solid", borderwidth=1)
+        style.configure("Card.TLabelframe.Label", background=C["surface"],
+                        foreground=C["muted"], font=(UI_FONT, 9, "bold"))
+
+        # Champs de saisie
+        style.configure("TEntry", fieldbackground=C["surface"], foreground=C["fg"],
+                        bordercolor=C["border"], lightcolor=C["border"],
+                        darkcolor=C["border"], insertcolor=C["fg"], padding=7)
+        style.map("TEntry",
+                  bordercolor=[("focus", C["accent"])],
+                  lightcolor=[("focus", C["accent"])],
+                  darkcolor=[("focus", C["accent"])])
+
+        # Cases à cocher
+        style.configure("Card.TCheckbutton", background=C["surface"], foreground=C["fg"], font=base)
+        style.map("Card.TCheckbutton",
+                  background=[("active", C["surface"])],
+                  indicatorcolor=[("selected", C["accent"])])
+
+        # Boutons secondaires
+        style.configure("TButton", background=C["surface2"], foreground=C["fg"],
+                        bordercolor=C["border_strong"], relief="flat", padding=(14, 8), font=base)
+        style.map("TButton",
+                  background=[("active", C["border"]), ("disabled", C["surface2"])],
+                  foreground=[("disabled", C["muted"])])
+
+        # Bouton primaire (accent)
+        style.configure("Primary.TButton", background=C["accent"], foreground=C["on_accent"],
+                        bordercolor=C["accent"], relief="flat", padding=(18, 9),
+                        font=(UI_FONT, 10, "bold"))
+        style.map("Primary.TButton",
+                  background=[("active", C["accent_strong"]), ("disabled", C["accent_disabled"])],
+                  foreground=[("disabled", C["on_accent"])])
+
+        # Barre de progression (teinte accent)
+        style.configure("TProgressbar", background=C["accent"], troughcolor=C["surface2"],
+                        bordercolor=C["border"], lightcolor=C["accent"], darkcolor=C["accent"])
 
     def browse(self):
         path = filedialog.askopenfilename(
-            title="Choisir un fichier client_proof.json",
-            filetypes=[("Preuve JSON", "*.json"), ("Tous les fichiers", "*.*")],
+            title="Choisir un fichier de preuve (PDF ou JSON)",
+            filetypes=[
+                ("Preuve (PDF ou JSON)", "*.pdf *.json"),
+                ("Preuve PDF", "*.pdf"),
+                ("Preuve JSON", "*.json"),
+                ("Tous les fichiers", "*.*"),
+            ],
         )
         if path:
             self.file_var.set(path)
@@ -739,14 +913,15 @@ class VerifierGUI:
 
     def _worker(self, path, original):
         try:
-            with open(path, "r", encoding="utf-8") as fh:
-                proof = json.load(fh)
+            proof, from_pdf = load_proof(path)
         except Exception as exc:  # noqa: BLE001
             self.emit("fail", f"Lecture impossible : {exc}")
             self.root.after(0, self._finish, None)
             return
 
         self.emit("head", "Data Integrity Platform — vérification de preuve")
+        if from_pdf:
+            self.emit("info", "▸ Preuve extraite du PDF (pièce jointe proof.json)")
 
         # Hachage local du fichier original AVANT la vérification : le fichier ne
         # quitte jamais la machine, on le lit en streaming avec une barre de
@@ -807,9 +982,13 @@ class VerifierGUI:
             self._set_status("Erreur.", "fail")
 
     def _set_status(self, text, status):
-        colors = {"ok": "#137333", "fail": "#c5221f", "warn": "#b06000"}
+        colors = {
+            "ok": self.C["success"],
+            "fail": self.C["danger"],
+            "warn": self.C["warning"],
+        }
         self.status_var.set(text)
-        self.status_lbl.configure(foreground=colors.get(status, "#202124"))
+        self.status_lbl.configure(foreground=colors.get(status, self.C["fg"]))
 
 
 def _selftest():
