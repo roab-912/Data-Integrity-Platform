@@ -7,7 +7,10 @@ import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ plan_id: z.string().min(1) });
+const schema = z.object({
+  plan_id: z.string().min(1),
+  billing: z.enum(["monthly", "annual"]).optional().default("monthly"),
+});
 
 export async function POST(req: NextRequest) {
   const user = await getSessionUser();
@@ -24,13 +27,15 @@ export async function POST(req: NextRequest) {
   if (!plan || !plan.is_active) {
     return NextResponse.json({ error: "Plan introuvable" }, { status: 404 });
   }
-  if (plan.price_cents === 0) {
+  if (plan.features?.contact === true) {
     return NextResponse.json(
-      { error: "Plan gratuit — utilisez /api/billing/select-free" },
+      { error: "Ce plan est sur devis — contactez-nous" },
       { status: 400 },
     );
   }
-  if (!stripeConfigured() || !plan.stripe_price_id) {
+  const billing = parsed.data.billing;
+  const priceId = billing === "annual" ? plan.stripe_price_id_annual : plan.stripe_price_id;
+  if (!stripeConfigured() || !priceId) {
     return NextResponse.json(
       { error: "Le paiement n'est pas encore configuré pour ce plan" },
       { status: 503 },
@@ -45,7 +50,7 @@ export async function POST(req: NextRequest) {
 
   const checkout = await stripe().checkout.sessions.create({
     mode: "subscription",
-    line_items: [{ price: plan.stripe_price_id, quantity: 1 }],
+    line_items: [{ price: priceId, quantity: 1 }],
     customer_email: user.email,
     client_reference_id: user.id,
     metadata,

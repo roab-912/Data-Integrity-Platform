@@ -36,8 +36,18 @@ export default async function DashboardPage() {
           sub={`${stats.entries.anchored_l2.toLocaleString("fr-FR")} en L2`}
         />
         <StatCard label="Preuves prêtes" value={stats.proofs.ready.toLocaleString("fr-FR")} sub={`${stats.proofs.total} au total`} />
-        <StatCard label="Quota utilisé" value={usage ? `${quotaPct}%` : "—"} sub={active && sub ? sub.plan_name : "Aucun plan"} />
+        <StatCard label="Quota écritures" value={usage ? `${quotaPct}%` : "—"} sub={active && sub ? sub.plan_name : "Aucun plan"} />
       </div>
+
+      {(usage || proofUsage) && (
+        <section className="card" style={{ marginTop: "1rem" }}>
+          <h2 style={cardTitle}>Quotas ce mois-ci</h2>
+          <div style={{ display: "grid", gap: "1.25rem", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
+            {usage && <QuotaBar used={usage.used} limit={usage.limit} label="Écritures" />}
+            {proofUsage && <QuotaBar used={proofUsage.used} limit={proofUsage.limit} label="Preuves" />}
+          </div>
+        </section>
+      )}
 
       <div style={twoCol}>
         <section className="card">
@@ -94,17 +104,10 @@ export default async function DashboardPage() {
           <h2 style={cardTitle}>Abonnement</h2>
           {active && sub ? (
             <>
-              <p style={{ fontSize: "1.5rem", fontWeight: 700, margin: "0 0 0.25rem" }}>{sub.plan_name}</p>
-              {usage && (
-                <div style={{ margin: "1rem 0" }}>
-                  <QuotaBar used={usage.used} limit={usage.limit} />
-                </div>
-              )}
-              {proofUsage && (
-                <div style={{ margin: "1rem 0" }}>
-                  <QuotaBar used={proofUsage.used} limit={proofUsage.limit} label="Preuves ce mois-ci" />
-                </div>
-              )}
+              <p style={{ fontSize: "1.5rem", fontWeight: 700, margin: "0 0 0.5rem" }}>{sub.plan_name}</p>
+              <p className="muted" style={{ marginTop: 0, fontSize: "0.85rem" }}>
+                Consommation détaillée dans « Quotas ce mois-ci » ci-dessus.
+              </p>
               <Link href="/app/billing" className="btn btn-ghost btn-sm">Gérer la facturation →</Link>
             </>
           ) : (

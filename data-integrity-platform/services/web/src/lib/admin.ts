@@ -30,6 +30,27 @@ export function getCoreStats(): Promise<CoreStats> {
   return apiAdminFetch<CoreStats>("/api/v1/admin/stats");
 }
 
+export interface AnchorAverages {
+  anchored_entries: number;
+  l2_anchors: number;
+  avg_entries_per_l2: number;
+}
+
+/** Average number of entries per L2 anchor (entries anchored / number of L2 anchors). */
+export async function getAnchorAverages(): Promise<AnchorAverages> {
+  const res = await pool.query<{ anchored_entries: string; l2_anchors: string }>(
+    `SELECT (SELECT COUNT(*) FROM anchor_l2_entries) AS anchored_entries,
+            (SELECT COUNT(*) FROM anchors_l2)        AS l2_anchors`,
+  );
+  const anchored_entries = Number(res.rows[0]?.anchored_entries ?? 0);
+  const l2_anchors = Number(res.rows[0]?.l2_anchors ?? 0);
+  return {
+    anchored_entries,
+    l2_anchors,
+    avg_entries_per_l2: l2_anchors > 0 ? anchored_entries / l2_anchors : 0,
+  };
+}
+
 // ── SaaS aggregates ────────────────────────────────────────────
 
 export interface PlanBreakdownRow {

@@ -2,11 +2,11 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getActiveSubscription, hasAccess } from "@/lib/subscriptions";
 import { getUsage, getProofUsage } from "@/lib/usage";
-import { listPlans, formatPrice, isContactPlan } from "@/lib/plans";
+import { listPlans } from "@/lib/plans";
 import { env } from "@/lib/env";
 import QuotaBar from "@/components/QuotaBar";
 import PortalButton from "@/components/PortalButton";
-import PlanButton from "@/components/PlanButton";
+import PricingGrid from "@/components/PricingGrid";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Facturation — Data Integrity Platform" };
@@ -85,71 +85,12 @@ export default async function BillingPage() {
       )}
 
       <h2 className="section-title">{active ? "Changer de plan" : "Choisir un plan"}</h2>
-      <div style={planGrid}>
-        {plans.map((plan) => {
-          const isCurrent = currentPlanId === plan.id;
-          const contact = isContactPlan(plan);
-          return (
-            <div
-              key={plan.id}
-              className="card"
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "1rem",
-                borderColor: isCurrent ? "var(--accent)" : undefined,
-              }}
-            >
-              <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <h3 style={{ margin: 0 }}>{plan.name}</h3>
-                  {isCurrent && (
-                    <span className="badge">
-                      <span className="dot" style={{ background: "var(--accent)" }} />
-                      Actuel
-                    </span>
-                  )}
-                </div>
-                <div style={{ fontSize: "1.5rem", fontWeight: 700, marginTop: "0.4rem" }}>
-                  {contact ? (
-                    "Sur devis"
-                  ) : (
-                    <>
-                      {plan.price_cents === 0 ? "Gratuit" : formatPrice(plan.price_cents, plan.currency)}
-                      {plan.price_cents > 0 && (
-                        <span className="muted" style={{ fontSize: "0.85rem", fontWeight: 400 }}> / mois</span>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <ul className="checklist" style={{ flex: 1 }}>
-                <li>
-                  <strong>
-                    {contact ? "Volume sur mesure" : `${plan.monthly_write_limit.toLocaleString("fr-FR")} écritures / mois`}
-                  </strong>
-                </li>
-                <li style={{ color: "var(--muted)" }}>
-                  {contact
-                    ? "Preuves illimitées"
-                    : `${(plan.monthly_proof_limit ?? 0).toLocaleString("fr-FR")} preuve${(plan.monthly_proof_limit ?? 0) > 1 ? "s" : ""} / mois`}
-                </li>
-                <li style={{ color: "var(--muted)" }}>Vérification on-chain</li>
-              </ul>
-
-              <PlanButton
-                planId={plan.id}
-                isFree={plan.price_cents === 0}
-                authed
-                isCurrent={isCurrent}
-                isContact={contact}
-                contactEmail={env.contactEmail}
-              />
-            </div>
-          );
-        })}
-      </div>
+      <PricingGrid
+        plans={plans}
+        currentPlanId={currentPlanId}
+        authed
+        contactEmail={env.contactEmail}
+      />
 
       <p className="muted" style={{ fontSize: "0.85rem", marginTop: "1.25rem" }}>
         Besoin d&apos;un volume supérieur ? <Link href="/pricing">Voir tous les détails des tarifs →</Link>
@@ -157,9 +98,3 @@ export default async function BillingPage() {
     </div>
   );
 }
-
-const planGrid: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-  gap: "1rem",
-};

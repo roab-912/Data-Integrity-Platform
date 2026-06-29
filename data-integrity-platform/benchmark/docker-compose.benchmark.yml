@@ -1,0 +1,30 @@
+# Override pour le BENCHMARK : désactive l'ancrage on-chain.
+#
+# Sans RPC/clé/contrat, isLayerConfigured() est faux → les ancrages L2/L1 sont
+# marqués 'confirmed' localement et les écritures progressent immédiatement
+# (aucune transaction blockchain, aucun gas, aucune latence externe). C'est le
+# mode requis pour mesurer le COMPUTE LOCAL de la plateforme.
+#
+# Le cron d'ancrage est désactivé pour que seuls les triggers manuels du
+# benchmark créent des ancrages (mesures isolées).
+#
+# Usage :
+#   docker compose -f docker-compose.yml -f benchmark/docker-compose.benchmark.yml up -d
+#   python benchmark/benchmark.py
+#   docker compose up -d        # restaure la configuration normale (on-chain)
+
+services:
+  anchoring:
+    environment:
+      L2_RPC_URL: ""
+      L2_PRIVATE_KEY: ""
+      L2_CONTRACT_ADDRESS: ""
+      L2_CRON_ENABLED: "false"
+      L1_RPC_URL: ""
+      L1_PRIVATE_KEY: ""
+      L1_CONTRACT_ADDRESS: ""
+      L1_CRON_ENABLED: "false"
+
+  api:
+    environment:
+      RATE_LIMIT_MAX: "1000000"

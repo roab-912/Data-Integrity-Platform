@@ -84,6 +84,38 @@ export default async function HomePage() {
           </ol>
         </section>
 
+        {/* ── Solutions par métier ────────────────────────────── */}
+        <section style={{ marginTop: "4.5rem" }}>
+          <div style={{ textAlign: "center", marginBottom: "2rem" }}>
+            <span className="eyebrow">Solutions par métier</span>
+            <h2 style={{ fontSize: "1.9rem", margin: 0 }}>Découvrez la solution sous votre angle</h2>
+          </div>
+          <div style={{ display: "grid", gap: "1rem", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
+            <Link href="/solutions/rh-finance" className="card card-hover" style={{ textDecoration: "none", color: "inherit" }}>
+              <span className="eyebrow">RH &amp; Finance</span>
+              <h3 style={{ margin: "0.2rem 0 0.4rem", fontSize: "1.15rem" }}>Prouver qu&apos;un document est authentique</h3>
+              <p className="muted" style={{ margin: 0, fontSize: "0.92rem" }}>
+                Factures, contrats, bulletins, justificatifs : une preuve datée et opposable,
+                expliquée sans jargon technique.
+              </p>
+              <span style={{ display: "inline-block", marginTop: "0.8rem", color: "var(--accent)", fontWeight: 600, fontSize: "0.9rem" }}>
+                Voir la solution RH / Finance →
+              </span>
+            </Link>
+            <Link href="/solutions/it-cyber" className="card card-hover" style={{ textDecoration: "none", color: "inherit" }}>
+              <span className="eyebrow">IT &amp; Cybersécurité</span>
+              <h3 style={{ margin: "0.2rem 0 0.4rem", fontSize: "1.15rem" }}>Des logs et audit trails infalsifiables</h3>
+              <p className="muted" style={{ margin: 0, fontSize: "0.92rem" }}>
+                Empreintes, arbres de Merkle, ancrage on-chain et RFC 3161 : l&apos;intégrité
+                vérifiable, jusque dans les détails techniques.
+              </p>
+              <span style={{ display: "inline-block", marginTop: "0.8rem", color: "var(--accent)", fontWeight: 600, fontSize: "0.9rem" }}>
+                Voir la solution IT / Cyber →
+              </span>
+            </Link>
+          </div>
+        </section>
+
         {/* ── Final CTA ───────────────────────────────────────── */}
         <section className="cta-band" style={{ marginTop: "4.5rem" }}>
           <h2>Prêt à prouver l&apos;intégrité de vos données&nbsp;?</h2>

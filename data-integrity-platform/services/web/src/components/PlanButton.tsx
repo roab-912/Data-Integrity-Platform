@@ -4,31 +4,32 @@ import { useState } from "react";
 
 interface Props {
   planId: string;
-  isFree: boolean;
   authed: boolean;
   isCurrent: boolean;
+  billing?: "monthly" | "annual";
   isContact?: boolean;
   contactEmail?: string;
 }
 
-export default function PlanButton({ planId, isFree, authed, isCurrent, isContact, contactEmail }: Props) {
+export default function PlanButton({
+  planId,
+  authed,
+  isCurrent,
+  billing = "monthly",
+  isContact,
+  contactEmail,
+}: Props) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function choose() {
-    if (!authed) {
-      window.location.href = "/signup";
-      return;
-    }
+  async function subscribe() {
     setPending(true);
     setError(null);
-
-    const endpoint = isFree ? "/api/billing/select-free" : "/api/billing/checkout";
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan_id: planId }),
+        body: JSON.stringify({ plan_id: planId, billing }),
       });
       const body = await res.json();
       if (!res.ok) {
@@ -36,7 +37,7 @@ export default function PlanButton({ planId, isFree, authed, isCurrent, isContac
         setPending(false);
         return;
       }
-      window.location.href = isFree ? body.data.redirect || "/app/billing" : body.data.url;
+      window.location.href = body.data.url;
     } catch {
       setError("Impossible de contacter le serveur");
       setPending(false);
@@ -60,10 +61,19 @@ export default function PlanButton({ planId, isFree, authed, isCurrent, isContac
     );
   }
 
+  // Visitors start with a 14-day trial via signup; authenticated users subscribe.
+  if (!authed) {
+    return (
+      <a href="/signup" className="btn btn-primary" style={{ width: "100%" }}>
+        Essai 14 jours
+      </a>
+    );
+  }
+
   return (
     <div>
-      <button onClick={choose} disabled={pending} className="btn btn-primary" style={{ width: "100%" }}>
-        {pending ? "..." : isFree ? "Choisir" : "S'abonner"}
+      <button onClick={subscribe} disabled={pending} className="btn btn-primary" style={{ width: "100%" }}>
+        {pending ? "..." : "S'abonner"}
       </button>
       {error && <p style={{ color: "var(--danger)", fontSize: "0.85rem" }}>{error}</p>}
     </div>

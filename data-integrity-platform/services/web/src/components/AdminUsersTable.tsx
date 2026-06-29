@@ -92,9 +92,12 @@ export default function AdminUsersTable({ users }: { users: AdminUserRow[] }) {
                         <span className="muted" style={{ fontSize: "0.78rem" }}> / illimité</span>
                       </span>
                     ) : (
-                      <span style={{ color: ratio >= 1 ? "var(--danger)" : undefined }}>
-                        {u.writes_this_month.toLocaleString("fr-FR")} / {u.monthly_write_limit.toLocaleString("fr-FR")}
-                      </span>
+                      <>
+                        <span style={{ color: ratio >= 1 ? "var(--danger)" : undefined }}>
+                          {u.writes_this_month.toLocaleString("fr-FR")} / {u.monthly_write_limit.toLocaleString("fr-FR")}
+                        </span>
+                        <UsagePct used={u.writes_this_month} limit={u.monthly_write_limit} />
+                      </>
                     )}
                   </td>
                   <td className="tnum">
@@ -103,12 +106,15 @@ export default function AdminUsersTable({ users }: { users: AdminUserRow[] }) {
                     ) : proofUnlimited ? (
                       "illimité"
                     ) : (
-                      <span style={{ color: proofsLeft === 0 ? "var(--danger)" : undefined }}>
-                        {proofsLeft!.toLocaleString("fr-FR")}
-                        <span className="muted" style={{ fontSize: "0.78rem" }}>
-                          {" "}/ {u.monthly_proof_limit.toLocaleString("fr-FR")}
+                      <>
+                        <span style={{ color: proofsLeft === 0 ? "var(--danger)" : undefined }}>
+                          {proofsLeft!.toLocaleString("fr-FR")}
+                          <span className="muted" style={{ fontSize: "0.78rem" }}>
+                            {" "}/ {u.monthly_proof_limit.toLocaleString("fr-FR")}
+                          </span>
                         </span>
-                      </span>
+                        <UsagePct used={u.proofs_this_month} limit={u.monthly_proof_limit} />
+                      </>
                     )}
                   </td>
                   <td>
@@ -127,6 +133,21 @@ export default function AdminUsersTable({ users }: { users: AdminUserRow[] }) {
         </table>
       </div>
       <Pager {...pg} />
+    </div>
+  );
+}
+
+/** Mini-barre + pourcentage d'utilisation d'un quota mensuel. */
+function UsagePct({ used, limit }: { used: number; limit: number }) {
+  if (limit <= 0) return null;
+  const pct = Math.min(100, Math.round((used / limit) * 100));
+  const color = pct >= 100 ? "var(--danger)" : pct >= 80 ? "var(--warning)" : "var(--accent)";
+  return (
+    <div style={{ marginTop: 4, display: "flex", alignItems: "center", gap: "0.4rem" }}>
+      <div style={{ flex: 1, minWidth: 56, height: 5, background: "var(--surface-2)", borderRadius: 999, overflow: "hidden" }}>
+        <div style={{ width: `${pct}%`, height: "100%", background: color }} />
+      </div>
+      <span style={{ fontSize: "0.72rem", color, fontWeight: 600 }}>{pct}%</span>
     </div>
   );
 }

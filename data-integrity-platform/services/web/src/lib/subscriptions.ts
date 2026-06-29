@@ -21,8 +21,6 @@ export interface ActiveSubscription {
   monthly_proof_limit: number | null;
 }
 
-const ACCESS_STATUSES = ["active", "trialing", "past_due"];
-
 /** A NULL plan proof limit means "sur mesure" — map it to a high ceiling so the
  * integer quota comparison on the API key stays simple. */
 const UNLIMITED_PROOFS = 1_000_000;
@@ -224,17 +222,21 @@ export async function getActiveSubscription(
 /** Whether a subscription currently grants access (incl. canceled-but-not-expired). */
 export function hasAccess(sub: ActiveSubscription | null): boolean {
   if (!sub) return false;
-  if (ACCESS_STATUSES.includes(sub.status)) return true;
+  if (sub.status === "active" || sub.status === "past_due") return true;
+  // A trial grants access only until its end date (14-day Starter trial at signup).
+  if (sub.status === "trialing") {
+    return sub.current_period_end ? new Date(sub.current_period_end) > new Date() : true;
+  }
   if (sub.status === "canceled" && sub.current_period_end) {
     return new Date(sub.current_period_end) > new Date();
   }
   return false;
 }
 
-/** Maps a Stripe price id back to a local plan id. */
+/** Maps a Stripe price id (monthly or annual) back to a local plan id. */
 export async function planIdForStripePrice(priceId: string): Promise<string | null> {
   const res = await pool.query<{ id: string }>(
-    "SELECT id FROM plans WHERE stripe_price_id = $1",
+    "SELECT id FROM plans WHERE stripe_price_id = $1 OR stripe_price_id_annual = $1",
     [priceId],
   );
   return res.rows[0]?.id ?? null;

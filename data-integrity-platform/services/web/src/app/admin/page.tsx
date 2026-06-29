@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getCoreStats, getSaasStats } from "@/lib/admin";
+import { getCoreStats, getSaasStats, getAnchorAverages } from "@/lib/admin";
 import { formatPrice } from "@/lib/plans";
 import { StatCard, Donut, HBars, STATUS_COLORS } from "@/components/charts";
 import AutoRefresh from "@/components/AutoRefresh";
@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Admin — Tableau de bord" };
 
 export default async function AdminDashboardPage() {
-  const [core, saas] = await Promise.all([
+  const [core, saas, anchorAvg] = await Promise.all([
     getCoreStats().catch(() => null),
     getSaasStats(),
+    getAnchorAverages().catch(() => null),
   ]);
 
   const planBars = saas.by_plan.map((p) => ({
@@ -41,6 +42,11 @@ export default async function AdminDashboardPage() {
         <StatCard label="Abonnements actifs" value={saas.active_subscriptions} />
         <StatCard label="MRR estimé" value={formatPrice(saas.mrr_cents)} />
         <StatCard label="Écritures ce mois" value={core ? core.writes_this_month.toLocaleString("fr-FR") : "—"} />
+        <StatCard
+          label="Écritures / ancrage (moy.)"
+          value={anchorAvg ? anchorAvg.avg_entries_per_l2.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "—"}
+          sub={anchorAvg ? `${anchorAvg.l2_anchors.toLocaleString("fr-FR")} ancrages L2` : undefined}
+        />
       </div>
 
       <div style={twoCol}>

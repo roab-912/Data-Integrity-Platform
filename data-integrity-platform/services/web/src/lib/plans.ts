@@ -6,15 +6,18 @@ export interface Plan {
   monthly_write_limit: number;
   monthly_proof_limit: number | null;
   price_cents: number;
+  price_cents_annual: number | null;
   currency: string;
   stripe_price_id: string | null;
+  stripe_price_id_annual: string | null;
   features: Record<string, unknown>;
   sort_order: number;
   is_active: boolean;
 }
 
 const PLAN_COLUMNS = `id, name, monthly_write_limit, monthly_proof_limit, price_cents,
-                      currency, stripe_price_id, features, sort_order, is_active`;
+                      price_cents_annual, currency, stripe_price_id, stripe_price_id_annual,
+                      features, sort_order, is_active`;
 
 export async function listPlans(): Promise<Plan[]> {
   const res = await pool.query<Plan>(
