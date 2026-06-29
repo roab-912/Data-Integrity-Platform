@@ -38,6 +38,8 @@ function guarantees(plan: Plan): string[] {
   else out.push("Ancrage L2 + L1");
   out.push("Signature & API d'intégration");
   out.push("Vérificateur hors-ligne open-source");
+  out.push(f.templates ? "Modèles d'écriture personnalisés" : "Écritures brutes (JSON) & fichier");
+  if (f.workspaces) out.push("Espaces de travail métier");
   if (f.sso) out.push("SSO");
   if (f.retention === "extended") out.push("Rétention étendue");
   const support: Record<string, string> = {

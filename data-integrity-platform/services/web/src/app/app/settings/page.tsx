@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getEmailVerifiedAt } from "@/lib/users";
+import { getEntitlements } from "@/lib/entitlements";
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import DeleteAccountForm from "@/components/DeleteAccountForm";
 import EmailSettings from "@/components/EmailSettings";
@@ -12,6 +13,7 @@ export const metadata = { title: "Paramètres — Data Integrity Platform" };
 export default async function SettingsPage() {
   const user = await requireUser();
   const emailVerifiedAt = await getEmailVerifiedAt(user.id);
+  const entitlements = await getEntitlements(user);
 
   return (
     <div>
@@ -32,13 +34,17 @@ export default async function SettingsPage() {
         </dl>
       </section>
 
-      <section className="card" style={{ marginTop: "1rem" }}>
-        <h2 style={{ fontSize: "1.1rem", marginTop: 0 }}>Espace de travail</h2>
-        <WorkspaceSettings current={user.workspace} />
-        <p className="muted" style={{ fontSize: "0.85rem", marginBottom: 0 }}>
-          <Link href="/app/templates">Gérer mes modèles d&apos;écriture →</Link>
-        </p>
-      </section>
+      {(entitlements.workspaces || entitlements.templates) && (
+        <section className="card" style={{ marginTop: "1rem" }}>
+          <h2 style={{ fontSize: "1.1rem", marginTop: 0 }}>Espace de travail</h2>
+          {entitlements.workspaces && <WorkspaceSettings current={user.workspace} />}
+          {entitlements.templates && (
+            <p className="muted" style={{ fontSize: "0.85rem", marginBottom: 0 }}>
+              <Link href="/app/templates">Gérer mes modèles d&apos;écriture →</Link>
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="card" style={{ marginTop: "1rem" }}>
         <h2 style={{ fontSize: "1.1rem", marginTop: 0 }}>Adresse e-mail</h2>

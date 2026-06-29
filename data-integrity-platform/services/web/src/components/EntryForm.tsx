@@ -23,6 +23,8 @@ type FieldValue = string | Row[];
 interface Props {
   builtin: TemplateDef[];
   custom: TemplateDef[];
+  /** When false, the plan has no template access: raw (JSON) + file writes only. */
+  templatesEnabled?: boolean;
 }
 
 function toNumber(v: string | undefined): number | null {
@@ -69,8 +71,8 @@ function buildTemplatePayload(
   return out;
 }
 
-export default function EntryForm({ builtin, custom }: Props) {
-  const [mode, setMode] = useState<Mode>("picker");
+export default function EntryForm({ builtin, custom, templatesEnabled = true }: Props) {
+  const [mode, setMode] = useState<Mode>(templatesEnabled ? "picker" : "free");
   const [template, setTemplate] = useState<TemplateDef | null>(null);
   const [values, setValues] = useState<Record<string, FieldValue>>({});
 
@@ -208,7 +210,7 @@ export default function EntryForm({ builtin, custom }: Props) {
 
   return (
     <>
-      {mode === "picker" && (
+      {templatesEnabled && mode === "picker" && (
         <TemplatePicker
           builtin={builtin}
           custom={custom}
@@ -218,18 +220,20 @@ export default function EntryForm({ builtin, custom }: Props) {
       )}
 
       <form onSubmit={onSubmit} style={{ display: "flex", flexDirection: "column", gap: "1rem", maxWidth: 640 }}>
-        {/* Header: current mode + change */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem" }}>
-          <div>
-            <span className="muted" style={{ fontSize: "0.8rem" }}>Mode</span>
-            <div style={{ fontWeight: 600 }}>
-              {mode === "template" && template ? `Modèle : ${template.name}` : "Écriture libre (JSON)"}
+        {/* Header: current mode + change (templates only) */}
+        {templatesEnabled && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem" }}>
+            <div>
+              <span className="muted" style={{ fontSize: "0.8rem" }}>Mode</span>
+              <div style={{ fontWeight: 600 }}>
+                {mode === "template" && template ? `Modèle : ${template.name}` : "Écriture libre (JSON)"}
+              </div>
             </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode("picker")}>
+              Changer de modèle
+            </button>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode("picker")}>
-            Changer de modèle
-          </button>
-        </div>
+        )}
 
         {/* Template fields */}
         {mode === "template" && template && (

@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
+import { getEntitlements } from "@/lib/entitlements";
 import { listUserTemplates } from "@/lib/templates-db";
 import { builtinTemplatesFor, workspaceLabel } from "@/lib/templates";
 import TemplatesManager from "@/components/TemplatesManager";
@@ -9,6 +11,8 @@ export const metadata = { title: "Mes modèles — Data Integrity Platform" };
 
 export default async function TemplatesPage() {
   const user = await requireUser();
+  const { templates: canUseTemplates } = await getEntitlements(user);
+  if (!canUseTemplates) redirect("/app/billing?feature=templates");
   const templates = await listUserTemplates(user.id);
   const builtin = builtinTemplatesFor(user.workspace);
 

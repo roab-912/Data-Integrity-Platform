@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
+import { getEntitlements } from "@/lib/entitlements";
 import NavLink from "@/components/NavLink";
 import LogoutButton from "@/components/LogoutButton";
 import SettingsMenu from "@/components/SettingsMenu";
@@ -12,6 +13,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
+  const entitlements = await getEntitlements(user);
 
   return (
     <div style={{ minHeight: "100vh" }}>
@@ -23,7 +25,7 @@ export default async function AppLayout({
           </Link>
           <NavLink href="/app" exact>Dashboard</NavLink>
           <NavLink href="/app/entries">Écritures</NavLink>
-          <NavLink href="/app/templates">Modèles</NavLink>
+          {entitlements.templates && <NavLink href="/app/templates">Modèles</NavLink>}
           <NavLink href="/app/proofs">Preuves</NavLink>
           <NavLink href="/app/billing">Facturation</NavLink>
         </div>
