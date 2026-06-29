@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getEntitlements } from "@/lib/entitlements";
 import { listUserTemplates } from "@/lib/templates-db";
-import { builtinTemplatesFor, workspaceLabel } from "@/lib/templates";
+import { BUILTIN_TEMPLATES, WORKSPACES, builtinTemplatesFor, workspaceLabel } from "@/lib/templates";
 import TemplatesManager from "@/components/TemplatesManager";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,14 @@ export default async function TemplatesPage() {
   const { templates: canUseTemplates } = await getEntitlements(user);
   if (!canUseTemplates) redirect("/app/billing?feature=templates");
   const templates = await listUserTemplates(user.id);
-  const builtin = builtinTemplatesFor(user.workspace);
+  const isAdmin = user.role === "admin";
+
+  // Admins aren't tied to a single workspace: browse every workspace's built-in
+  // templates via a tabbed navigation. Regular users see only their workspace.
+  const builtinGroups = isAdmin
+    ? WORKSPACES.map((w) => ({ id: w.id, label: w.label, templates: BUILTIN_TEMPLATES[w.id] }))
+    : undefined;
+  const builtin = isAdmin ? [] : builtinTemplatesFor(user.workspace);
 
   return (
     <div>
@@ -29,6 +36,7 @@ export default async function TemplatesPage() {
       <TemplatesManager
         initial={templates}
         builtin={builtin}
+        builtinGroups={builtinGroups}
         workspaceLabel={workspaceLabel(user.workspace)}
       />
     </div>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WORKSPACE_IDS } from "./templates";
 
 export const credentialsSchema = z.object({
   email: z.string().trim().toLowerCase().email("Adresse email invalide"),
@@ -9,7 +10,7 @@ export const credentialsSchema = z.object({
 });
 
 export const signupSchema = credentialsSchema.extend({
-  workspace: z.enum(["rh_finance", "it_cyber"], {
+  workspace: z.enum(WORKSPACE_IDS, {
     errorMap: () => ({ message: "Choisissez un espace de travail" }),
   }),
 });

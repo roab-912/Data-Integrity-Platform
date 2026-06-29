@@ -51,13 +51,23 @@ function toInput(name: string, fields: BuildField[]): TemplateInput {
   };
 }
 
+/** A workspace's built-in templates, for the admin tabbed browser. */
+export interface BuiltinGroup {
+  id: string;
+  label: string;
+  templates: TemplateDef[];
+}
+
 export default function TemplatesManager({
   initial,
   builtin,
+  builtinGroups,
   workspaceLabel,
 }: {
   initial: CustomTemplate[];
   builtin: TemplateDef[];
+  /** When set (admins), built-in templates are browsed per workspace via tabs. */
+  builtinGroups?: BuiltinGroup[];
   workspaceLabel: string;
 }) {
   const [templates, setTemplates] = useState<CustomTemplate[]>(initial);
@@ -294,30 +304,71 @@ export default function TemplatesManager({
       </section>
 
       {/* Built-in templates — read-only reference */}
-      {builtin.length > 0 && (
+      {builtinGroups && builtinGroups.length > 0 ? (
+        <BuiltinWorkspaceBrowser groups={builtinGroups} />
+      ) : builtin.length > 0 ? (
         <section>
           <h2 style={{ fontSize: "1.1rem" }}>Modèles prédéfinis · {workspaceLabel}</h2>
           <p className="muted" style={{ marginTop: 0, fontSize: "0.88rem" }}>
             Disponibles pour tous selon votre espace de travail. Lecture seule.
           </p>
-          <div style={{ display: "grid", gap: "0.85rem", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
-            {builtin.map((t) => (
-              <div key={t.id} className="card" style={{ padding: "1rem", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-                <div>
-                  <strong style={{ fontSize: "1rem" }}>{t.name}</strong>
-                  {t.description && (
-                    <div className="muted" style={{ fontSize: "0.8rem", marginTop: 2 }}>{t.description}</div>
-                  )}
-                </div>
-                <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}>
-                  <TemplatePreview template={t} />
-                </div>
-              </div>
-            ))}
-          </div>
+          <BuiltinGrid templates={builtin} />
         </section>
-      )}
+      ) : null}
     </div>
+  );
+}
+
+/** Read-only grid of built-in template cards. */
+function BuiltinGrid({ templates }: { templates: TemplateDef[] }) {
+  return (
+    <div style={{ display: "grid", gap: "0.85rem", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
+      {templates.map((t) => (
+        <div key={t.id} className="card" style={{ padding: "1rem", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+          <div>
+            <strong style={{ fontSize: "1rem" }}>{t.name}</strong>
+            {t.description && (
+              <div className="muted" style={{ fontSize: "0.8rem", marginTop: 2 }}>{t.description}</div>
+            )}
+          </div>
+          <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}>
+            <TemplatePreview template={t} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Admin-only: browse each workspace's built-in templates via workspace tabs. */
+function BuiltinWorkspaceBrowser({ groups }: { groups: BuiltinGroup[] }) {
+  const [active, setActive] = useState(0);
+  const current = groups[active] ?? groups[0];
+
+  return (
+    <section>
+      <h2 style={{ fontSize: "1.1rem", marginBottom: "0.25rem" }}>Modèles prédéfinis par espace de travail</h2>
+      <p className="muted" style={{ marginTop: 0, fontSize: "0.88rem" }}>
+        Vue administrateur — parcourez les modèles de chaque espace de travail. Lecture seule.
+      </p>
+
+      <div role="tablist" aria-label="Espaces de travail" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1.1rem" }}>
+        {groups.map((g, i) => (
+          <button
+            key={g.id}
+            role="tab"
+            aria-selected={i === active}
+            className={`btn btn-sm ${i === active ? "btn-primary" : "btn-ghost"}`}
+            onClick={() => setActive(i)}
+          >
+            {g.label}
+            <span className="badge" style={{ marginLeft: "0.5rem" }}>{g.templates.length}</span>
+          </button>
+        ))}
+      </div>
+
+      <BuiltinGrid templates={current.templates} />
+    </section>
   );
 }
 
