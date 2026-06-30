@@ -25,6 +25,7 @@ export default async function SignupPage() {
               endpoint="/api/auth/signup"
               submitLabel="Créer mon compte"
               collectWorkspace
+              trialNotice
               footer={
                 <>
                   Déjà un compte ? <a href="/login">Se connecter</a>
@@ -33,7 +34,8 @@ export default async function SignupPage() {
             />
           </div>
           <p className="muted" style={{ fontSize: "0.8rem", marginTop: "1rem", textAlign: "center" }}>
-            En créant un compte, vous reconnaissez avoir pris connaissance de notre{" "}
+            En créant un compte, vous acceptez nos{" "}
+            <Link href="/cgv">CGV / CGU</Link> et reconnaissez avoir pris connaissance de notre{" "}
             <Link href="/privacy">politique de confidentialité</Link>.
           </p>
         </div>

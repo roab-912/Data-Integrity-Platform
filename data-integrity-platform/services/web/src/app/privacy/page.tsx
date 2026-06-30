@@ -1,5 +1,6 @@
 import Link from "next/link";
 import PublicHeader from "@/components/PublicHeader";
+import { H2, P, Li, Note, ul } from "@/components/LegalDoc";
 import { env } from "@/lib/env";
 
 export const metadata = { title: "Politique de confidentialité — Data Integrity Platform" };
@@ -108,31 +109,3 @@ export default function PrivacyPage() {
     </div>
   );
 }
-
-function H2({ children }: { children: React.ReactNode }) {
-  return <h2 style={{ fontSize: "1.2rem", marginTop: "2rem" }}>{children}</h2>;
-}
-function P({ children }: { children: React.ReactNode }) {
-  return <p style={{ margin: "0.5rem 0" }}>{children}</p>;
-}
-function Li({ children }: { children: React.ReactNode }) {
-  return <li style={{ margin: "0.35rem 0" }}>{children}</li>;
-}
-function Note({ children }: { children: React.ReactNode }) {
-  return (
-    <p
-      className="muted"
-      style={{
-        border: "1px solid var(--border)",
-        background: "var(--surface-2)",
-        borderRadius: "var(--radius-sm)",
-        padding: "0.75rem 1rem",
-        fontSize: "0.85rem",
-      }}
-    >
-      {children}
-    </p>
-  );
-}
-
-const ul: React.CSSProperties = { paddingLeft: "1.25rem", margin: "0.5rem 0" };

@@ -20,7 +20,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const auth = await requireUserApi();
   if ("response" in auth) return auth.response;
-  const denied = await requireEntitlement(auth.user, "templates");
+  // Creating custom templates is reserved for Pro & above.
+  const denied = await requireEntitlement(auth.user, "customTemplates");
   if (denied) return denied;
 
   const parsed = templateSchema.safeParse(await req.json().catch(() => null));

@@ -57,31 +57,45 @@ export interface PlanBreakdownRow {
   plan_id: string;
   plan_name: string;
   price_cents: number;
+  /** All access-granting subs (trialing + paying). */
   active_subs: number;
+  /** Subs currently in their free trial. */
+  trialing_subs: number;
+  /** Paying subs (active + past_due) — these generate MRR. */
+  paying_subs: number;
 }
 
 export interface SaasStats {
   total_users: number;
   active_subscriptions: number;
+  /** How many of the active subscriptions are still in their free trial. */
+  trialing_subscriptions: number;
   mrr_cents: number;
   by_plan: PlanBreakdownRow[];
 }
 
 const ACCESS_STATUSES = "('active','trialing','past_due')";
 
+// Admin accounts are operational (they exist to run/observe the platform, not to
+// "sell"), so they are excluded from every business metric below.
 export async function getSaasStats(): Promise<SaasStats> {
   const [usersRes, planRes] = await Promise.all([
-    pool.query<{ count: string }>("SELECT COUNT(*) AS count FROM users"),
+    pool.query<{ count: string }>("SELECT COUNT(*) AS count FROM users WHERE role <> 'admin'"),
     pool.query<{
       plan_id: string;
       plan_name: string;
       price_cents: number;
       active_subs: string;
+      trialing_subs: string;
+      paying_subs: string;
     }>(
       `SELECT p.id AS plan_id, p.name AS plan_name, p.price_cents,
-              COUNT(s.id) FILTER (WHERE s.status IN ${ACCESS_STATUSES}) AS active_subs
+              COUNT(s.id) FILTER (WHERE s.status IN ${ACCESS_STATUSES}    AND u.role <> 'admin') AS active_subs,
+              COUNT(s.id) FILTER (WHERE s.status = 'trialing'             AND u.role <> 'admin') AS trialing_subs,
+              COUNT(s.id) FILTER (WHERE s.status IN ('active','past_due') AND u.role <> 'admin') AS paying_subs
        FROM plans p
        LEFT JOIN subscriptions s ON s.plan_id = p.id
+       LEFT JOIN users u ON u.id = s.user_id
        GROUP BY p.id, p.name, p.price_cents, p.sort_order
        ORDER BY p.sort_order ASC`,
     ),
@@ -92,14 +106,19 @@ export async function getSaasStats(): Promise<SaasStats> {
     plan_name: r.plan_name,
     price_cents: r.price_cents,
     active_subs: Number(r.active_subs),
+    trialing_subs: Number(r.trialing_subs),
+    paying_subs: Number(r.paying_subs),
   }));
 
   const active_subscriptions = by_plan.reduce((acc, p) => acc + p.active_subs, 0);
-  const mrr_cents = by_plan.reduce((acc, p) => acc + p.price_cents * p.active_subs, 0);
+  const trialing_subscriptions = by_plan.reduce((acc, p) => acc + p.trialing_subs, 0);
+  // MRR counts only paying subscriptions — trials generate no revenue yet.
+  const mrr_cents = by_plan.reduce((acc, p) => acc + p.price_cents * p.paying_subs, 0);
 
   return {
     total_users: Number(usersRes.rows[0]?.count ?? 0),
     active_subscriptions,
+    trialing_subscriptions,
     mrr_cents,
     by_plan,
   };

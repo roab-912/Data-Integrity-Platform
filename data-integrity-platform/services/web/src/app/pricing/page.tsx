@@ -14,6 +14,13 @@ export default async function PricingPage() {
   const sub = user ? await getActiveSubscription(user.id) : null;
   const currentPlanId = sub && hasAccess(sub) ? sub.plan_id : null;
 
+  // Free-trial banner data (only while an active trial is running).
+  const trialing = sub?.status === "trialing" && hasAccess(sub);
+  const trialEndsAt = trialing ? sub!.current_period_end : null;
+  const trialDaysLeft = trialEndsAt
+    ? Math.max(0, Math.ceil((new Date(trialEndsAt).getTime() - Date.now()) / 86_400_000))
+    : null;
+
   // Mettre en avant le plan payant non « sur devis » le plus élevé (Pro) comme « Populaire ».
   const popularId =
     plans
@@ -34,9 +41,13 @@ export default async function PricingPage() {
             Choisissez le niveau de garanties adapté à votre organisation.
           </p>
           <p style={{ color: "var(--muted)", fontSize: "0.9rem", marginTop: "0.75rem" }}>
-            Essai 14 jours sans carte bancaire · changez ou annulez à tout moment.
+            Essai 14 jours · changez ou annulez à tout moment.
           </p>
         </div>
+
+        {trialing && trialDaysLeft !== null && (
+          <TrialBanner daysLeft={trialDaysLeft} endsAt={trialEndsAt!} planName={sub!.plan_name} />
+        )}
 
         <PricingGrid
           plans={plans}
@@ -44,8 +55,89 @@ export default async function PricingPage() {
           authed={Boolean(user)}
           contactEmail={env.contactEmail}
           popularId={popularId}
+          trialEndsAt={trialEndsAt}
+          trialing={Boolean(trialing)}
         />
       </main>
     </div>
+  );
+}
+
+/** In-app banner shown on the pricing page while a 14-day free trial is active. */
+function TrialBanner({
+  daysLeft,
+  endsAt,
+  planName,
+}: {
+  daysLeft: number;
+  endsAt: string;
+  planName: string;
+}) {
+  const TRIAL_DAYS = 14;
+  const elapsed = Math.min(TRIAL_DAYS, Math.max(0, TRIAL_DAYS - daysLeft));
+  const pct = Math.round((elapsed / TRIAL_DAYS) * 100);
+  const endLabel = new Date(endsAt).toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  return (
+    <section
+      className="card"
+      style={{
+        marginBottom: "1.75rem",
+        borderColor: "var(--info)",
+        background: "var(--accent-soft)",
+        display: "flex",
+        gap: "1rem",
+        alignItems: "center",
+        flexWrap: "wrap",
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          width: 48,
+          height: 48,
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: "50%",
+          background: "var(--info)",
+          color: "var(--on-accent, #fff)",
+          fontSize: "1.4rem",
+        }}
+      >
+        🎁
+      </span>
+      <div style={{ flex: 1, minWidth: 240 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: "0.6rem", flexWrap: "wrap" }}>
+          <strong style={{ fontSize: "1.05rem" }}>Essai gratuit en cours</strong>
+          <span className="badge" style={{ background: "var(--info)", color: "var(--on-accent, #fff)" }}>
+            {daysLeft === 0 ? "Dernier jour" : `Plus que ${daysLeft} jour${daysLeft > 1 ? "s" : ""}`}
+          </span>
+        </div>
+        <p className="muted" style={{ margin: "0.3rem 0 0.6rem", fontSize: "0.9rem" }}>
+          Vous profitez de toutes les fonctionnalités du plan <strong>{planName}</strong> jusqu&apos;au{" "}
+          {endLabel}. Aucun prélèvement avant la fin de l&apos;essai — résiliable à tout moment.
+        </p>
+        <div
+          aria-hidden
+          style={{
+            height: 8,
+            borderRadius: 999,
+            background: "var(--border)",
+            overflow: "hidden",
+          }}
+        >
+          <div style={{ width: `${pct}%`, height: "100%", background: "var(--info)" }} />
+        </div>
+        <p className="muted" style={{ margin: "0.35rem 0 0", fontSize: "0.78rem" }}>
+          Jour {elapsed} / {TRIAL_DAYS} de l&apos;essai
+        </p>
+      </div>
+    </section>
   );
 }

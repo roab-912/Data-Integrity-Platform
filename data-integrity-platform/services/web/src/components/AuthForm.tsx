@@ -9,11 +9,14 @@ interface Props {
   footer: React.ReactNode;
   /** When true, asks the user to pick a workspace (signup). */
   collectWorkspace?: boolean;
+  /** When true, confirms the 14-day free trial with a pop-up after signup. */
+  trialNotice?: boolean;
 }
 
-export default function AuthForm({ endpoint, submitLabel, footer, collectWorkspace }: Props) {
+export default function AuthForm({ endpoint, submitLabel, footer, collectWorkspace, trialNotice }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [trialStarted, setTrialStarted] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>("rh_finance");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -43,6 +46,12 @@ export default function AuthForm({ endpoint, submitLabel, footer, collectWorkspa
         setPending(false);
         return;
       }
+      // Coming from pricing → confirm the trial start with a pop-up first.
+      // The navigation then happens when the user dismisses it.
+      if (trialNotice) {
+        setTrialStarted(true);
+        return;
+      }
       // Full navigation so the new session cookie is picked up by the server.
       window.location.href = "/app";
     } catch (err) {
@@ -53,6 +62,50 @@ export default function AuthForm({ endpoint, submitLabel, footer, collectWorkspa
       );
       setPending(false);
     }
+  }
+
+  if (trialStarted) {
+    return (
+      <div style={overlay} role="dialog" aria-modal="true" aria-labelledby="trial-title">
+        <div className="card" style={{ maxWidth: 440, width: "100%", textAlign: "center" }}>
+          <div
+            aria-hidden
+            style={{
+              width: 56,
+              height: 56,
+              margin: "0 auto 1rem",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: "50%",
+              background: "var(--accent-soft)",
+              color: "var(--accent)",
+              fontSize: "1.6rem",
+            }}
+          >
+            🎉
+          </div>
+          <h2 id="trial-title" style={{ fontSize: "1.4rem", margin: "0 0 0.5rem" }}>
+            Votre compte est créé&nbsp;!
+          </h2>
+          <p className="muted" style={{ margin: "0 0 1.5rem" }}>
+            Choisissez une offre pour démarrer vos <strong>14 jours d&apos;essai gratuit</strong> :
+            aucun prélèvement pendant l&apos;essai et résiliable à tout moment. La période d&apos;essai
+            débute au choix de l&apos;offre.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ width: "100%" }}
+            onClick={() => {
+              window.location.href = "/app/billing";
+            }}
+          >
+            Choisir mon offre
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -119,4 +172,15 @@ const label: React.CSSProperties = {
   gap: "0.35rem",
   fontSize: "0.9rem",
   color: "var(--muted)",
+};
+
+const overlay: React.CSSProperties = {
+  position: "fixed",
+  inset: 0,
+  background: "rgba(8, 12, 18, 0.55)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "5vh 1rem",
+  zIndex: 100,
 };

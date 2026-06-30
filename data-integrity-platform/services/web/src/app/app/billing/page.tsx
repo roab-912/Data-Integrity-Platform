@@ -6,6 +6,7 @@ import { listPlans } from "@/lib/plans";
 import { env } from "@/lib/env";
 import QuotaBar from "@/components/QuotaBar";
 import PortalButton from "@/components/PortalButton";
+import CancelSubscriptionForm from "@/components/CancelSubscriptionForm";
 import PricingGrid from "@/components/PricingGrid";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export default async function BillingPage() {
   ]);
   const active = hasAccess(sub);
   const currentPlanId = sub && active ? sub.plan_id : null;
+  const trialing = sub?.status === "trialing" && active;
   const st = sub ? STATUS[sub.status] : null;
 
   return (
@@ -80,7 +82,18 @@ export default async function BillingPage() {
             </div>
           )}
 
-          {sub.stripe_customer_id && <PortalButton />}
+          {sub.stripe_customer_id && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+              <PortalButton />
+            </div>
+          )}
+
+          {sub.stripe_subscription_id && (
+            <CancelSubscriptionForm
+              scheduledCancel={sub.cancel_at_period_end}
+              periodEnd={sub.current_period_end}
+            />
+          )}
         </section>
       )}
 
@@ -90,6 +103,7 @@ export default async function BillingPage() {
         currentPlanId={currentPlanId}
         authed
         contactEmail={env.contactEmail}
+        trialing={trialing}
       />
 
       <p className="muted" style={{ fontSize: "0.85rem", marginTop: "1.25rem" }}>

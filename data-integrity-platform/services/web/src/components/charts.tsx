@@ -165,6 +165,61 @@ export function HBars({
   );
 }
 
+export interface StackRow {
+  label: string;
+  segments: Segment[];
+  hint?: string;
+}
+
+/**
+ * Horizontal bars split into colored segments (e.g. trial vs paying). Each bar's
+ * length is the row total relative to the largest row; segments fill it left to
+ * right. An optional legend explains the colors.
+ */
+export function StackedBars({ data, legend }: { data: StackRow[]; legend?: Segment[] }) {
+  const totals = data.map((d) => d.segments.reduce((s, x) => s + x.value, 0));
+  const max = Math.max(...totals, 1);
+  return (
+    <div style={{ display: "grid", gap: "0.9rem" }}>
+      {legend && legend.length > 0 && (
+        <div style={{ display: "flex", gap: "1.1rem", flexWrap: "wrap", marginBottom: "0.1rem" }}>
+          {legend.map((l) => (
+            <span key={l.label} style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.8rem", color: "var(--muted)" }}>
+              <span className="dot" style={{ background: l.color }} />
+              {l.label}
+            </span>
+          ))}
+        </div>
+      )}
+      {data.map((d, i) => {
+        const total = totals[i];
+        return (
+          <div key={d.label}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginBottom: "0.3rem" }}>
+              <span style={{ color: "var(--muted)" }}>{d.label}</span>
+              <span className="tnum" style={{ fontWeight: 600 }}>
+                {total}
+                {d.hint && <span style={{ color: "var(--muted)", fontWeight: 400 }}> · {d.hint}</span>}
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: 2, height: 8, borderRadius: 999, background: "var(--surface-2)", overflow: "hidden" }}>
+              {d.segments
+                .filter((s) => s.value > 0)
+                .map((s) => (
+                  <div
+                    key={s.label}
+                    title={`${s.label} · ${s.value}`}
+                    style={{ width: `${(s.value / max) * 100}%`, height: "100%", background: s.color }}
+                  />
+                ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export interface ColumnPoint {
   /** Tooltip/label for the column (e.g. a date). */
   label: string;

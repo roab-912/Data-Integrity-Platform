@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getCoreStats, getSaasStats, getAnchorAverages } from "@/lib/admin";
 import { formatPrice } from "@/lib/plans";
-import { StatCard, Donut, HBars, STATUS_COLORS } from "@/components/charts";
+import { StatCard, Donut, HBars, StackedBars, STATUS_COLORS } from "@/components/charts";
 import AutoRefresh from "@/components/AutoRefresh";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +14,19 @@ export default async function AdminDashboardPage() {
     getAnchorAverages().catch(() => null),
   ]);
 
-  const planBars = saas.by_plan.map((p) => ({
+  // Per-plan bars split into trial (blue) and paying (green) segments.
+  const planStacks = saas.by_plan.map((p) => ({
     label: p.plan_name,
-    value: p.active_subs,
     hint: p.price_cents === 0 ? "gratuit" : formatPrice(p.price_cents),
+    segments: [
+      { label: "Période d'essai", value: p.trialing_subs, color: "var(--info)" },
+      { label: "Abonnement actif", value: p.paying_subs, color: "var(--success)" },
+    ],
   }));
+  const planLegend = [
+    { label: "Période d'essai", value: 0, color: "var(--info)" },
+    { label: "Abonnements actifs", value: 0, color: "var(--success)" },
+  ];
 
   // Poll live while anything is still working its way through anchoring/generation.
   const inflight = core
@@ -39,7 +47,11 @@ export default async function AdminDashboardPage() {
 
       <div className="grid-stats">
         <StatCard label="Utilisateurs" value={saas.total_users} accent />
-        <StatCard label="Abonnements actifs" value={saas.active_subscriptions} />
+        <StatCard
+          label="Abonnements actifs"
+          value={saas.active_subscriptions}
+          sub={saas.trialing_subscriptions > 0 ? `dont ${saas.trialing_subscriptions} en essai` : undefined}
+        />
         <StatCard label="MRR estimé" value={formatPrice(saas.mrr_cents)} />
         <StatCard label="Écritures ce mois" value={core ? core.writes_this_month.toLocaleString("fr-FR") : "—"} />
         <StatCard
@@ -52,8 +64,8 @@ export default async function AdminDashboardPage() {
       <div style={twoCol}>
         <section className="card">
           <h2 style={cardTitle}>Abonnements par plan</h2>
-          {planBars.some((b) => b.value > 0) ? (
-            <HBars data={planBars} />
+          {planStacks.some((b) => b.segments.some((s) => s.value > 0)) ? (
+            <StackedBars data={planStacks} legend={planLegend} />
           ) : (
             <p className="muted">Aucun abonnement actif pour le moment.</p>
           )}

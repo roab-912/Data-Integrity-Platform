@@ -11,7 +11,8 @@ export async function DELETE(
 ) {
   const auth = await requireUserApi();
   if ("response" in auth) return auth.response;
-  const denied = await requireEntitlement(auth.user, "templates");
+  // Managing custom templates is reserved for Pro & above.
+  const denied = await requireEntitlement(auth.user, "customTemplates");
   if (denied) return denied;
 
   const { id } = await params;

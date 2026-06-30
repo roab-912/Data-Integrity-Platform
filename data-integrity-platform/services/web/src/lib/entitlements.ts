@@ -8,22 +8,25 @@ import { getPlan, type Plan } from "./plans";
  * Source of truth lives in the `plans` table (see init/20-plan-feature-gating.sql).
  */
 export interface Entitlements {
-  /** Write templates — built-in & custom (« modèles »). */
+  /** Access to the built-in (predefined) write templates (« modèles prédéfinis »). */
   templates: boolean;
+  /** Create/manage one's OWN custom templates — Pro & above (« modèles perso »). */
+  customTemplates: boolean;
   /** Business workspace selection (« espaces de travail »). */
   workspaces: boolean;
   /** Single sign-on. */
   sso: boolean;
 }
 
-const ALL: Entitlements = { templates: true, workspaces: true, sso: true };
-const NONE: Entitlements = { templates: false, workspaces: false, sso: false };
+const ALL: Entitlements = { templates: true, customTemplates: true, workspaces: true, sso: true };
+const NONE: Entitlements = { templates: false, customTemplates: false, workspaces: false, sso: false };
 
 /** Derives the entitlements from a plan's `features` flags. */
 export function entitlementsForPlan(plan: Plan | null): Entitlements {
   const f = (plan?.features ?? {}) as Record<string, unknown>;
   return {
     templates: f.templates === true,
+    customTemplates: f.customTemplates === true,
     workspaces: f.workspaces === true,
     sso: f.sso === true,
   };
@@ -32,8 +35,8 @@ export function entitlementsForPlan(plan: Plan | null): Entitlements {
 /**
  * Resolves the feature entitlements granted to a user by their active plan.
  *  - Admins are unrestricted.
- *  - No active subscription → nothing (most restrictive). This also matches the
- *    Starter trial granted at signup: raw (JSON) + file writes only.
+ *  - No active subscription → nothing (most restrictive). New accounts have no
+ *    subscription until they purchase a plan (which starts the 14-day trial).
  */
 export async function getEntitlements(
   user: Pick<User, "id" | "role">,

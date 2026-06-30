@@ -20,8 +20,7 @@ export default async function PublicHeader() {
           <span className="brand-dot" />
           Data Integrity
         </Link>
-        <Link href="/solutions/rh-finance" className="nav-link">RH / Finance</Link>
-        <Link href="/solutions/it-cyber" className="nav-link">IT / Cyber</Link>
+        <Link href="/solutions" className="nav-link">Solutions</Link>
         <Link href="/pricing" className="nav-link">Tarifs</Link>
         <Link href="/verify" className="nav-link">Vérifier</Link>
       </div>

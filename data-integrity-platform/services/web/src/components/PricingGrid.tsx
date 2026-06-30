@@ -13,6 +13,10 @@ interface Props {
   contactEmail?: string;
   /** Plan to highlight as "Populaire" (null to disable). */
   popularId?: string | null;
+  /** When set, the current plan is in a free trial ending at this date. */
+  trialEndsAt?: string | null;
+  /** Whether the user is currently in a free trial (drives the change pop-up). */
+  trialing?: boolean;
 }
 
 /** Local price formatter — kept here so this client bundle never imports
@@ -38,7 +42,9 @@ function guarantees(plan: Plan): string[] {
   else out.push("Ancrage L2 + L1");
   out.push("Signature & API d'intégration");
   out.push("Vérificateur hors-ligne open-source");
-  out.push(f.templates ? "Modèles d'écriture personnalisés" : "Écritures brutes (JSON) & fichier");
+  if (f.customTemplates) out.push("Modèles d'écriture personnalisés");
+  else if (f.templates) out.push("Modèles d'écriture prédéfinis");
+  else out.push("Écritures brutes (JSON) & fichier");
   if (f.workspaces) out.push("Espaces de travail métier");
   if (f.sso) out.push("SSO");
   if (f.retention === "extended") out.push("Rétention étendue");
@@ -52,7 +58,7 @@ function guarantees(plan: Plan): string[] {
   return out;
 }
 
-export default function PricingGrid({ plans, currentPlanId, authed, contactEmail, popularId = null }: Props) {
+export default function PricingGrid({ plans, currentPlanId, authed, contactEmail, popularId = null, trialEndsAt = null, trialing = false }: Props) {
   const [billing, setBilling] = useState<Billing>("monthly");
 
   // La grille ne présente que les offres self-serve (Starter / Business / Pro).
@@ -100,6 +106,9 @@ export default function PricingGrid({ plans, currentPlanId, authed, contactEmail
           const annual = billing === "annual";
           const annualCents = plan.price_cents_annual;
           const showAnnual = annual && annualCents != null;
+          const priceLabel = showAnnual
+            ? `${formatPrice(annualCents!, plan.currency)} / an`
+            : `${formatPrice(plan.price_cents, plan.currency)} / mois`;
 
           return (
             <div
@@ -134,9 +143,12 @@ export default function PricingGrid({ plans, currentPlanId, authed, contactEmail
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <h3 style={{ margin: 0, fontSize: "1.25rem" }}>{plan.name}</h3>
                   {isCurrent && (
-                    <span className="badge">
-                      <span className="dot" style={{ background: "var(--accent)" }} />
-                      Actuel
+                    <span
+                      className="badge"
+                      style={trialEndsAt ? { background: "var(--info)", color: "var(--on-accent, #fff)" } : undefined}
+                    >
+                      <span className="dot" style={{ background: trialEndsAt ? "var(--on-accent, #fff)" : "var(--accent)" }} />
+                      {trialEndsAt ? "Essai en cours" : "Actuel"}
                     </span>
                   )}
                 </div>
@@ -189,6 +201,9 @@ export default function PricingGrid({ plans, currentPlanId, authed, contactEmail
                 billing={billing}
                 isContact={contact}
                 contactEmail={contactEmail}
+                planName={plan.name}
+                priceLabel={priceLabel}
+                trialing={trialing}
               />
             </div>
           );

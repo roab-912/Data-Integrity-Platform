@@ -464,7 +464,7 @@ h1, h2, h3 {
   padding: 2.5rem 1.5rem 2rem;
   display: grid;
   gap: 2rem;
-  grid-template-columns: 1.4fr repeat(2, 1fr);
+  grid-template-columns: 1.4fr repeat(4, 1fr);
 }
 .footer-col h4 {
   font-size: 0.78rem;

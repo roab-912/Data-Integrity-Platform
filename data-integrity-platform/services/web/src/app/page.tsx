@@ -102,6 +102,39 @@ export default async function HomePage() {
                 Voir la solution RH / Finance →
               </span>
             </Link>
+            <Link href="/solutions/juridique" className="card card-hover" style={{ textDecoration: "none", color: "inherit" }}>
+              <span className="eyebrow">Juridique &amp; Notarial</span>
+              <h3 style={{ margin: "0.2rem 0 0.4rem", fontSize: "1.15rem" }}>Une date certaine, opposable</h3>
+              <p className="muted" style={{ margin: 0, fontSize: "0.92rem" }}>
+                Contrats, procès-verbaux, mises en demeure, dépôts de création : une preuve
+                d&apos;antériorité vérifiable par tous.
+              </p>
+              <span style={{ display: "inline-block", marginTop: "0.8rem", color: "var(--accent)", fontWeight: 600, fontSize: "0.9rem" }}>
+                Voir la solution Juridique →
+              </span>
+            </Link>
+            <Link href="/solutions/qualite" className="card card-hover" style={{ textDecoration: "none", color: "inherit" }}>
+              <span className="eyebrow">Qualité &amp; Production</span>
+              <h3 style={{ margin: "0.2rem 0 0.4rem", fontSize: "1.15rem" }}>Conformité et traçabilité prouvées</h3>
+              <p className="muted" style={{ margin: 0, fontSize: "0.92rem" }}>
+                Certificats, rapports de contrôle, traçabilité de lot, non-conformités : idéal
+                pour vos audits ISO.
+              </p>
+              <span style={{ display: "inline-block", marginTop: "0.8rem", color: "var(--accent)", fontWeight: 600, fontSize: "0.9rem" }}>
+                Voir la solution Qualité →
+              </span>
+            </Link>
+            <Link href="/solutions/immobilier" className="card card-hover" style={{ textDecoration: "none", color: "inherit" }}>
+              <span className="eyebrow">Immobilier</span>
+              <h3 style={{ margin: "0.2rem 0 0.4rem", fontSize: "1.15rem" }}>Baux et états des lieux scellés</h3>
+              <p className="muted" style={{ margin: 0, fontSize: "0.92rem" }}>
+                Baux, états des lieux, diagnostics, mandats : une preuve datée qui désamorce les
+                litiges.
+              </p>
+              <span style={{ display: "inline-block", marginTop: "0.8rem", color: "var(--accent)", fontWeight: 600, fontSize: "0.9rem" }}>
+                Voir la solution Immobilier →
+              </span>
+            </Link>
             <Link href="/solutions/it-cyber" className="card card-hover" style={{ textDecoration: "none", color: "inherit" }}>
               <span className="eyebrow">IT &amp; Cybersécurité</span>
               <h3 style={{ margin: "0.2rem 0 0.4rem", fontSize: "1.15rem" }}>Des logs et audit trails infalsifiables</h3>
@@ -113,6 +146,9 @@ export default async function HomePage() {
                 Voir la solution IT / Cyber →
               </span>
             </Link>
+          </div>
+          <div style={{ textAlign: "center", marginTop: "1.5rem" }}>
+            <Link href="/solutions" className="btn btn-ghost">Voir toutes les solutions</Link>
           </div>
         </section>
 

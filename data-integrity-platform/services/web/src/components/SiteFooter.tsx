@@ -27,20 +27,34 @@ export default async function SiteFooter() {
         </div>
 
         <div className="footer-col">
+          <h4>Solutions</h4>
+          <Link href="/solutions/rh-finance">RH / Finance</Link>
+          <Link href="/solutions/juridique">Juridique / Notarial</Link>
+          <Link href="/solutions/qualite">Qualité / Production</Link>
+          <Link href="/solutions/immobilier">Immobilier</Link>
+          <Link href="/solutions/it-cyber">IT / Cyber</Link>
+        </div>
+
+        <div className="footer-col">
           <h4>Compte</h4>
           {user ? (
             <>
               <Link href="/app">Tableau de bord</Link>
               <Link href="/app/settings">Paramètres</Link>
-              <Link href="/privacy">Confidentialité</Link>
             </>
           ) : (
             <>
               <Link href="/login">Connexion</Link>
               <Link href="/signup">Créer un compte</Link>
-              <Link href="/privacy">Confidentialité</Link>
             </>
           )}
+        </div>
+
+        <div className="footer-col">
+          <h4>Légal</h4>
+          <Link href="/mentions-legales">Mentions légales</Link>
+          <Link href="/cgv">CGV / CGU</Link>
+          <Link href="/privacy">Confidentialité</Link>
         </div>
       </div>
 

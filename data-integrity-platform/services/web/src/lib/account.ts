@@ -1,7 +1,6 @@
 import { pool } from "./db";
 import { apiAdminFetch } from "./api";
-import { stripe, stripeConfigured } from "./stripe";
-import { getActiveSubscription } from "./subscriptions";
+import { getActiveSubscription, cancelStripeSubscriptionNow } from "./subscriptions";
 import { getUsage, getProofUsage } from "./usage";
 import type { User } from "./users";
 
@@ -91,24 +90,9 @@ export async function deleteAccount(user: User): Promise<void> {
     body: JSON.stringify({ client_id: user.client_id }),
   });
 
-  // 2. Best-effort Stripe cancellation so a dead account isn't billed further.
-  if (stripeConfigured()) {
-    const sub = await pool.query<{ stripe_subscription_id: string | null }>(
-      `SELECT stripe_subscription_id FROM subscriptions
-       WHERE user_id = $1 AND stripe_subscription_id IS NOT NULL
-         AND status IN ('active','trialing','past_due')
-       ORDER BY updated_at DESC LIMIT 1`,
-      [user.id],
-    );
-    const subId = sub.rows[0]?.stripe_subscription_id;
-    if (subId) {
-      try {
-        await stripe().subscriptions.cancel(subId);
-      } catch {
-        /* best-effort — don't block erasure on a billing hiccup */
-      }
-    }
-  }
+  // 2. Cancel the Stripe subscription immediately so a deleted account is never
+  //    billed again (best-effort — a billing hiccup must not block erasure).
+  await cancelStripeSubscriptionNow(user.id);
 
   // 3. SaaS-side anonymization — keep a trace but make the account unusable and
   //    free the original email for reuse.

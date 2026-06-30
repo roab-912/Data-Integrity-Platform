@@ -63,12 +63,15 @@ export default function TemplatesManager({
   builtin,
   builtinGroups,
   workspaceLabel,
+  canCreate,
 }: {
   initial: CustomTemplate[];
   builtin: TemplateDef[];
   /** When set (admins), built-in templates are browsed per workspace via tabs. */
   builtinGroups?: BuiltinGroup[];
   workspaceLabel: string;
+  /** Whether the plan allows creating/deleting custom templates (Pro & above). */
+  canCreate: boolean;
 }) {
   const [templates, setTemplates] = useState<CustomTemplate[]>(initial);
 
@@ -118,7 +121,8 @@ export default function TemplatesManager({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
-      {/* Existing templates — detailed visualization */}
+      {/* Existing custom templates — only relevant when the plan can create them */}
+      {(canCreate || templates.length > 0) && (
       <section>
         <h2 style={{ fontSize: "1.1rem" }}>Mes modèles</h2>
         {templates.length === 0 ? (
@@ -135,14 +139,16 @@ export default function TemplatesManager({
                       {t.created_at && ` · créé le ${new Date(t.created_at).toLocaleDateString("fr-FR")}`}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    style={{ color: "var(--danger)", flex: "none" }}
-                    onClick={() => remove(t.id)}
-                  >
-                    Supprimer
-                  </button>
+                  {canCreate && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ color: "var(--danger)", flex: "none" }}
+                      onClick={() => remove(t.id)}
+                    >
+                      Supprimer
+                    </button>
+                  )}
                 </div>
 
                 <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.75rem" }}>
@@ -157,8 +163,28 @@ export default function TemplatesManager({
           </div>
         )}
       </section>
+      )}
 
-      {/* Builder */}
+      {/* Builder (Pro & above) or upsell (Business) */}
+      {!canCreate ? (
+        <section
+          className="card"
+          style={{ borderColor: "var(--accent)", background: "var(--accent-soft)", display: "flex", gap: "1rem", alignItems: "center", flexWrap: "wrap" }}
+        >
+          <span aria-hidden style={{ fontSize: "1.5rem" }}>⭐</span>
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <strong style={{ fontSize: "1.05rem" }}>Créez vos propres modèles avec l&apos;offre Pro</strong>
+            <p className="muted" style={{ margin: "0.3rem 0 0", fontSize: "0.9rem" }}>
+              Votre offre actuelle donne accès aux <strong>modèles prédéfinis</strong>. Passez à
+              l&apos;offre <strong>Pro</strong> pour concevoir des modèles d&apos;écriture sur mesure,
+              adaptés à vos propres documents.
+            </p>
+          </div>
+          <Link href="/app/billing" className="btn btn-primary btn-sm" style={{ flex: "none" }}>
+            Passer à Pro
+          </Link>
+        </section>
+      ) : (
       <section className="card">
         <h2 style={{ fontSize: "1.1rem", marginTop: 0 }}>Créer un modèle</h2>
         <form onSubmit={onSubmit} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
@@ -302,6 +328,7 @@ export default function TemplatesManager({
           </button>
         </form>
       </section>
+      )}
 
       {/* Built-in templates — read-only reference */}
       {builtinGroups && builtinGroups.length > 0 ? (

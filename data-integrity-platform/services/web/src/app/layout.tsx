@@ -1,11 +1,29 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import SiteFooter from "@/components/SiteFooter";
+import { env } from "@/lib/env";
+
+const TITLE = "Data Integrity Platform";
+const DESCRIPTION =
+  "Ancrage blockchain de l'intégrité de vos données — preuves cryptographiques vérifiables.";
 
 export const metadata: Metadata = {
-  title: "Data Integrity Platform",
-  description:
-    "Ancrage blockchain de l'intégrité de vos données — preuves cryptographiques vérifiables.",
+  metadataBase: new URL(env.appUrl),
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: {
+    title: TITLE,
+    description: DESCRIPTION,
+    siteName: TITLE,
+    type: "website",
+    locale: "fr_FR",
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+  },
 };
 
 export default function RootLayout({

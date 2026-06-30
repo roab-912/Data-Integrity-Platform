@@ -8,30 +8,14 @@ import {
   activateSubscription,
   cancelSubscription,
   planIdForStripePrice,
-  type SubscriptionStatus,
+  mapStripeStatus,
+  stripePeriodEndUnix,
 } from "@/lib/subscriptions";
 
 export const dynamic = "force-dynamic";
 
 const FREE_LIMIT_FALLBACK = 100;
 const FREE_PROOF_LIMIT_FALLBACK = 1;
-
-function mapStatus(s: Stripe.Subscription.Status): SubscriptionStatus {
-  switch (s) {
-    case "active":
-      return "active";
-    case "trialing":
-      return "trialing";
-    case "past_due":
-    case "unpaid":
-      return "past_due";
-    case "canceled":
-    case "incomplete_expired":
-      return "canceled";
-    default:
-      return "incomplete";
-  }
-}
 
 /** Marks an event processed; returns false if it was already handled. */
 async function claimEvent(id: string, type: string): Promise<boolean> {
@@ -59,17 +43,17 @@ async function handleSubscription(sub: Stripe.Subscription): Promise<void> {
   const plan = await getPlan(planId);
   if (!plan) return;
 
-  const periodEnd = (sub as unknown as { current_period_end?: number })
-    .current_period_end;
+  const periodEnd = stripePeriodEndUnix(sub);
 
   await activateSubscription({
     userId,
     clientId,
     plan,
-    status: mapStatus(sub.status),
+    status: mapStripeStatus(sub.status),
     stripeCustomerId: typeof sub.customer === "string" ? sub.customer : sub.customer.id,
     stripeSubscriptionId: sub.id,
     currentPeriodEnd: periodEnd ? new Date(periodEnd * 1000) : null,
+    cancelAtPeriodEnd: sub.cancel_at_period_end ?? false,
   });
 }
 
