@@ -102,6 +102,15 @@ function humanSize(n: unknown): string {
   return `${(b / 1024 / 1024).toFixed(1)} Mo`;
 }
 
+// Keep the rendered PDF legible no matter how much data an entry carries: cap a
+// single value's length and the number of fields shown per document. The full,
+// untruncated content is always preserved in the embedded proof.json.
+const MAX_VALUE_CHARS = 160;
+const MAX_FIELDS_PER_ENTRY = 12;
+function truncVal(v: string): string {
+  return v.length > MAX_VALUE_CHARS ? `${v.slice(0, MAX_VALUE_CHARS)} [...]` : v;
+}
+
 // Flatten a data entry's payload into readable label/value pairs. Technical
 // fields (the file content hash + algorithm) are excluded — they live in the
 // technical section. Nested objects/arrays are shown as compact JSON.
@@ -119,6 +128,48 @@ function payloadFields(payload: unknown): Array<{ label: string; value: string }
     out.push({ label: k, value });
   }
   return out;
+}
+
+function fileShape(e: Entry): FilePayload | null {
+  const p = e.payload as FilePayload | null;
+  return p && typeof p === "object" && p.type === "file" ? p : null;
+}
+
+// Ordered human field keys of a data entry (technical fields already skipped).
+function entryKeys(e: Entry): string[] {
+  return payloadFields(e.payload).map((f) => f.label);
+}
+
+// Stable signature used to group documents that share the same structure.
+function signatureOf(e: Entry): string {
+  return entryKeys(e).slice().sort().join("|");
+}
+
+// Label/value rows for the detailed "card" rendering of a single document.
+function cardRows(e: Entry): Array<{ label: string; value: string }> {
+  const rows: Array<{ label: string; value: string }> = [];
+  const p = fileShape(e);
+  if (p) {
+    if (p.filename) rows.push({ label: "Fichier", value: p.filename });
+    if (p.size != null) rows.push({ label: "Taille", value: humanSize(p.size) });
+    if (p.mime) rows.push({ label: "Type", value: String(p.mime) });
+    return rows;
+  }
+  const fields = payloadFields(e.payload);
+  if (fields.length === 0) {
+    rows.push({ label: "Contenu", value: "(vide)" });
+    return rows;
+  }
+  for (const fld of fields.slice(0, MAX_FIELDS_PER_ENTRY)) {
+    rows.push({ label: fld.label, value: truncVal(fld.value) });
+  }
+  if (fields.length > MAX_FIELDS_PER_ENTRY) {
+    rows.push({
+      label: "",
+      value: `+ ${fields.length - MAX_FIELDS_PER_ENTRY} autre(s) champ(s) — contenu complet dans proof.json`,
+    });
+  }
+  return rows;
 }
 
 // Earliest → latest entry timestamp, for the human-readable "period" summary.
@@ -342,6 +393,178 @@ export async function buildProofPdf(
     y -= 12;
   };
 
+  // Shorten a field label to fit a fixed column, so it never overruns the value.
+  const fitLabel = (label: string, maxW: number, f: PDFFont, size: number): string => {
+    let t = s(label);
+    if (f.widthOfTextAtSize(t, size) <= maxW) return t;
+    while (t.length > 1 && f.widthOfTextAtSize(`${t}...`, size) > maxW) t = t.slice(0, -1);
+    return `${t}...`;
+  };
+
+  // One document rendered as a self-contained card (light background + accent
+  // stripe, two-column fields) so a long list stays scannable. The height is
+  // measured up-front so a card moves to the next page as a block instead of
+  // splitting awkwardly across the page break.
+  const drawEntryCard = (e: Entry, rows: Array<{ label: string; value: string }>): void => {
+    const px = 12;
+    const labelColW = 96;
+    const innerW = CONTENT_W - px * 2;
+    const valueX = MARGIN + px + labelColW;
+    const valueMaxW = PAGE_W - MARGIN - valueX - px;
+    const size = 9;
+    const lh = size + 4;
+
+    const seq = e.sequence_number != null ? `Document #${e.sequence_number}` : "Document";
+    const metaParts: string[] = [];
+    if (e.created_at) metaParts.push(`Date : ${fmtDate(e.created_at)}`);
+    if (e.tags && e.tags.length) metaParts.push(`Mots-cles : ${e.tags.join(", ")}`);
+    const metaLines = metaParts.length ? wrap(s(metaParts.join("      ")), font, 8.5, innerW) : [];
+
+    const measured = rows.map((r) => ({
+      r,
+      lines: wrap(s(r.value), font, size, r.label ? valueMaxW : innerW),
+    }));
+
+    const headerH = 16;
+    const metaH = metaLines.length ? metaLines.length * 11 + 4 : 0;
+    const rowsH = measured.reduce((acc, m) => acc + Math.max(1, m.lines.length) * lh, 0);
+    const padTop = 10;
+    const padBot = 10;
+    const cardH = padTop + headerH + metaH + rowsH + padBot;
+
+    ensureSpace(cardH + 8);
+    const top = y;
+    const boxY = top - cardH;
+    page.drawRectangle({ x: MARGIN, y: boxY, width: CONTENT_W, height: cardH, color: rgb(0.975, 0.98, 0.985), borderColor: LINE, borderWidth: 0.5 });
+    page.drawRectangle({ x: MARGIN, y: boxY, width: 4, height: cardH, color: ACCENT });
+
+    let cur = top - padTop;
+    page.drawText(s(seq), { x: MARGIN + px, y: cur - 11, size: 10.5, font: bold, color: ACCENT_STRONG });
+    cur -= headerH;
+    for (const ml of metaLines) {
+      page.drawText(ml, { x: MARGIN + px, y: cur - 8.5, size: 8.5, font, color: MUTED });
+      cur -= 11;
+    }
+    if (metaLines.length) cur -= 4;
+    for (const m of measured) {
+      const vx = m.r.label ? valueX : MARGIN + px;
+      if (m.r.label) {
+        page.drawText(fitLabel(m.r.label, labelColW - 6, bold, size), {
+          x: MARGIN + px,
+          y: cur - size,
+          size,
+          font: bold,
+          color: MUTED,
+        });
+      }
+      page.drawText(m.lines[0] ?? "", { x: vx, y: cur - size, size, font, color: INK });
+      cur -= lh;
+      for (const line of m.lines.slice(1)) {
+        page.drawText(line, { x: vx, y: cur - size, size, font, color: INK });
+        cur -= lh;
+      }
+    }
+    y = boxY - 8;
+  };
+
+  // Compact table for many documents sharing the same structure. The header row
+  // is redrawn at the top of each new page so the columns stay labelled.
+  const drawTable = (columns: Array<{ label: string; width: number }>, rows: string[][]): void => {
+    const size = 8.5;
+    const pad = 4;
+    const rowH = size + 7;
+    const totalW = columns.reduce((a, c) => a + c.width, 0);
+
+    const header = (): void => {
+      y -= rowH;
+      page.drawRectangle({ x: MARGIN, y, width: totalW, height: rowH, color: rgb(0.93, 0.95, 0.96) });
+      let cx = MARGIN;
+      for (const c of columns) {
+        page.drawText(fitLabel(c.label, c.width - pad * 2, bold, size), { x: cx + pad, y: y + (rowH - size) / 2 + 0.5, size, font: bold, color: ACCENT_STRONG });
+        cx += c.width;
+      }
+    };
+
+    ensureSpace(rowH * 2 + 4);
+    header();
+    let shaded = false;
+    for (const r of rows) {
+      if (y - rowH < MARGIN) {
+        page = pdf.addPage([PAGE_W, PAGE_H]);
+        y = PAGE_H - MARGIN;
+        header();
+      }
+      y -= rowH;
+      if (shaded) page.drawRectangle({ x: MARGIN, y, width: totalW, height: rowH, color: rgb(0.975, 0.98, 0.985) });
+      let cx = MARGIN;
+      for (let i = 0; i < columns.length; i++) {
+        page.drawText(fitLabel(r[i] ?? "", columns[i].width - pad * 2, font, size), { x: cx + pad, y: y + (rowH - size) / 2 + 0.5, size, font, color: INK });
+        cx += columns[i].width;
+      }
+      shaded = !shaded;
+    }
+    page.drawLine({ start: { x: MARGIN, y }, end: { x: MARGIN + totalW, y }, thickness: 0.5, color: LINE });
+    y -= 8;
+  };
+
+  // Data documents of identical structure → one row each, columns = their fields.
+  const drawDataTable = (grp: Entry[]): void => {
+    const keys = entryKeys(grp[0]);
+    const seqW = 32;
+    const dateW = 64;
+    const avail = CONTENT_W - seqW - dateW;
+    const maxCols = Math.max(1, Math.floor(avail / 72));
+    const shownKeys = keys.slice(0, maxCols);
+    const colW = avail / shownKeys.length;
+    const columns = [
+      { label: "#", width: seqW },
+      { label: "Date", width: dateW },
+      ...shownKeys.map((k) => ({ label: k, width: colW })),
+    ];
+    const rows = grp.map((e) => {
+      const m = new Map(payloadFields(e.payload).map((f) => [f.label, f.value] as const));
+      const seq = e.sequence_number != null ? `#${e.sequence_number}` : "";
+      const date = e.created_at ? new Date(e.created_at).toLocaleDateString("fr-FR") : "—";
+      return [seq, date, ...shownKeys.map((k) => m.get(k) ?? "—")];
+    });
+    ensureSpace(20);
+    drawText(`${grp.length} documents de meme structure`, { size: 9.5, font: bold, color: ACCENT_STRONG });
+    drawTable(columns, rows);
+    if (keys.length > shownKeys.length) {
+      drawWrapped(
+        `+ ${keys.length - shownKeys.length} champ(s) par document non affiche(s) dans ce tableau — voir proof.json.`,
+        MARGIN,
+        8,
+        MUTED,
+      );
+    }
+  };
+
+  // File documents → filename / size / type / date table.
+  const drawFileTable = (files: Entry[]): void => {
+    const seqW = 32;
+    const sizeW = 58;
+    const typeW = 96;
+    const dateW = 64;
+    const nameW = CONTENT_W - seqW - sizeW - typeW - dateW;
+    const columns = [
+      { label: "#", width: seqW },
+      { label: "Fichier", width: nameW },
+      { label: "Taille", width: sizeW },
+      { label: "Type", width: typeW },
+      { label: "Date", width: dateW },
+    ];
+    const rows = files.map((e) => {
+      const p = fileShape(e)!;
+      const seq = e.sequence_number != null ? `#${e.sequence_number}` : "";
+      const date = e.created_at ? new Date(e.created_at).toLocaleDateString("fr-FR") : "—";
+      return [seq, p.filename ?? "—", p.size != null ? humanSize(p.size) : "—", p.mime ? String(p.mime) : "—", date];
+    });
+    ensureSpace(20);
+    drawText(`${files.length} fichiers`, { size: 9.5, font: bold, color: ACCENT_STRONG });
+    drawTable(columns, rows);
+  };
+
   // ── Header band ────────────────────────────────────────────────
   page.drawRectangle({ x: 0, y: PAGE_H - 90, width: PAGE_W, height: 90, color: ACCENT });
   page.drawText("Preuve d'integrite des donnees", {
@@ -375,7 +598,7 @@ export async function buildProofPdf(
   // ── Summary ────────────────────────────────────────────────────
   sectionTitle("Resume");
   keyValue("Genere le", fmtDate(proof.generated_at));
-  keyValue("Nombre d'ecritures", String(entries.length));
+  keyValue("Nombre de documents", String(entries.length));
   const period = entriesPeriod(entries);
   if (period.from || period.to) {
     const sameDay = period.from && period.to && period.from.slice(0, 10) === period.to.slice(0, 10);
@@ -392,41 +615,52 @@ export async function buildProofPdf(
 
   // ── Entries (content) ──────────────────────────────────────────
   if (entries.length > 0) {
-    sectionTitle(`Detail des ecritures (${entries.length})`);
+    sectionTitle(`Detail des documents (${entries.length})`);
     const MAX_ENTRIES = 1000;
     const shown = entries.slice(0, MAX_ENTRIES);
 
-    for (const e of shown) {
-      ensureSpace(26);
-      const seq = e.sequence_number != null ? `Ecriture #${e.sequence_number}` : "Ecriture";
-      drawText(seq, { size: 10.5, font: bold, color: ACCENT_STRONG });
+    const fileEntries = shown.filter((e) => fileShape(e));
+    const dataEntries = shown.filter((e) => !fileShape(e));
 
-      const meta: string[] = [];
-      if (e.created_at) meta.push(`Date : ${fmtDate(e.created_at)}`);
-      if (e.tags && e.tags.length) meta.push(`Tags : ${e.tags.join(", ")}`);
-      if (meta.length) drawWrapped(meta.join("     "), MARGIN + 14, 8.5, MUTED);
-
-      const p = e.payload as FilePayload | null;
-      if (p && typeof p === "object" && p.type === "file") {
-        if (p.filename) drawField("Fichier :", p.filename, MARGIN + 14, font, 9.5);
-        if (p.size != null) drawField("Taille :", humanSize(p.size), MARGIN + 14, font, 9);
-        if (p.mime) drawField("Type :", String(p.mime), MARGIN + 14, font, 9);
-      } else {
-        const fields = payloadFields(e.payload);
-        if (fields.length === 0) {
-          drawField("Contenu :", "(vide)", MARGIN + 14, font, 9);
-        } else {
-          for (const fld of fields) {
-            drawField(`${fld.label} :`, fld.value, MARGIN + 14, font, 9);
-          }
-        }
-      }
-      y -= 6;
+    // Group data documents by identical structure (same set of fields), keeping
+    // first-seen order. Homogeneous groups render as a compact table.
+    const groups = new Map<string, Entry[]>();
+    for (const e of dataEntries) {
+      const sig = signatureOf(e);
+      const g = groups.get(sig);
+      if (g) g.push(e);
+      else groups.set(sig, [e]);
     }
+
+    // Threshold above which a same-structure group is worth tabulating.
+    const TABLE_MIN = 3;
+    const willTabulate =
+      [...groups.values()].some((g) => g.length >= TABLE_MIN && entryKeys(g[0]).length > 0) ||
+      fileEntries.length >= TABLE_MIN;
+    if (willTabulate) {
+      drawWrapped(
+        "Les documents de meme structure sont regroupes en tableau pour faciliter la lecture ; le detail complet de chaque document reste dans le fichier joint (proof.json).",
+        MARGIN,
+        8.5,
+        MUTED,
+      );
+      y -= 2;
+    }
+
+    for (const grp of groups.values()) {
+      if (grp.length >= TABLE_MIN && entryKeys(grp[0]).length > 0) {
+        drawDataTable(grp);
+      } else {
+        for (const e of grp) drawEntryCard(e, cardRows(e));
+      }
+    }
+
+    if (fileEntries.length >= TABLE_MIN) drawFileTable(fileEntries);
+    else for (const e of fileEntries) drawEntryCard(e, cardRows(e));
 
     if (entries.length > MAX_ENTRIES) {
       drawWrapped(
-        `... et ${entries.length - MAX_ENTRIES} autre(s) ecriture(s) — la liste complete figure dans le fichier joint (proof.json).`,
+        `... et ${entries.length - MAX_ENTRIES} autre(s) document(s) — la liste complete figure dans le fichier joint (proof.json).`,
         MARGIN,
         9,
         MUTED,
@@ -447,7 +681,7 @@ export async function buildProofPdf(
   // ── Technical parameters ───────────────────────────────────────
   sectionTitle("Parametres");
   keyValue("Algorithme de hash", algoLabel(proof));
-  keyValue("Ecritures incluses", String(entries.length));
+  keyValue("Documents inclus", String(entries.length));
   keyValue("Ancrages L2", String(proof.anchors?.l2?.length ?? 0));
   keyValue("Ancrages L1", String(proof.anchors?.l1?.length ?? 0));
   keyValue("Signature numerique", proof.signature ? "Presente" : "Absente");
@@ -462,13 +696,13 @@ export async function buildProofPdf(
       keyValue(`Tags (${f.tags_mode ?? "and"})`, f.tags.join(", "));
     }
     if (f.entry_ids && f.entry_ids.length) {
-      keyValue("Ecritures ciblees", String(f.entry_ids.length));
+      keyValue("Documents cibles", String(f.entry_ids.length));
     }
   }
 
   // ── Per-entry fingerprints ─────────────────────────────────────
   if (entries.length > 0) {
-    sectionTitle("Empreintes des ecritures");
+    sectionTitle("Empreintes des documents");
     const MAX_ENTRIES = 1000;
     for (const e of entries.slice(0, MAX_ENTRIES)) {
       ensureSpace(20);
