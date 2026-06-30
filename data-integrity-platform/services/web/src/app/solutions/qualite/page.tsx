@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSessionUser } from "@/lib/session";
 import PublicHeader from "@/components/PublicHeader";
+import { ConfianceVsPreuve, CryptoBasis } from "@/components/marketing";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -94,7 +95,26 @@ export default async function QualiteSolutionPage() {
           </div>
         </section>
 
-        <section className="cta-band" style={{ marginTop: "4rem" }}>
+        <ConfianceVsPreuve
+          title="Une traçabilité prouvée, pas déclarée"
+          intro={
+            <>
+              Face à un auditeur ou un organisme certificateur, votre traçabilité ne doit pas
+              dépendre de notre bonne foi : elle est prouvée par l&apos;ancrage on-chain et
+              l&apos;horodatage, contrôlables en toute autonomie.
+            </>
+          }
+        />
+        <CryptoBasis
+          intro={
+            <>
+              Des normes adaptées à vos audits ISO : empreinte cryptographique, ancrage public et
+              horodatage RFC 3161 — une chaîne de preuve vérifiable sans nous.
+            </>
+          }
+        />
+
+        <section className="cta-band" style={{ marginTop: "4.5rem" }}>
           <h2>Sécurisez votre prochain enregistrement qualité.</h2>
           <p>Créez un compte gratuit et générez votre première preuve en quelques minutes.</p>
           <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>

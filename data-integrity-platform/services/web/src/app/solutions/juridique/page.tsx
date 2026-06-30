@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSessionUser } from "@/lib/session";
 import PublicHeader from "@/components/PublicHeader";
+import { ConfianceVsPreuve, CryptoBasis } from "@/components/marketing";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -94,7 +95,26 @@ export default async function JuridiqueSolutionPage() {
           </div>
         </section>
 
-        <section className="cta-band" style={{ marginTop: "4rem" }}>
+        <ConfianceVsPreuve
+          title="Une preuve opposable, pas une parole"
+          intro={
+            <>
+              Devant un tribunal ou face à un tiers, une preuve d&apos;antériorité ne peut pas
+              reposer sur la confiance en un prestataire. Ici, elle est ancrée publiquement et
+              horodatée par une autorité indépendante.
+            </>
+          }
+        />
+        <CryptoBasis
+          intro={
+            <>
+              Des standards reconnus — horodatage RFC 3161 (eIDAS), ancrage sur registre public —
+              qu&apos;un expert judiciaire peut contrôler lui-même.
+            </>
+          }
+        />
+
+        <section className="cta-band" style={{ marginTop: "4.5rem" }}>
           <h2>Donnez une date certaine à votre prochain acte.</h2>
           <p>Créez un compte gratuit et générez votre première preuve en quelques minutes.</p>
           <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>

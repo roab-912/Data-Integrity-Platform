@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSessionUser } from "@/lib/session";
 import PublicHeader from "@/components/PublicHeader";
+import { ConfianceVsPreuve, CryptoBasis } from "@/components/marketing";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -41,7 +42,7 @@ export default async function RhFinanceSolutionPage() {
             ) : (
               <Link href="/signup" className="btn btn-primary">Commencer gratuitement</Link>
             )}
-            <Link href="/solutions/it-cyber" className="btn btn-ghost">Vous êtes plutôt IT / Cyber ?</Link>
+            <Link href="/solutions" className="btn btn-ghost">Voir tous les métiers</Link>
           </div>
 
           <p className="muted" style={{ fontSize: "0.85rem", marginTop: "1rem" }}>
@@ -100,8 +101,26 @@ export default async function RhFinanceSolutionPage() {
           </div>
         </section>
 
+        <ConfianceVsPreuve
+          intro={
+            <>
+              Lors d&apos;un contrôle fiscal, d&apos;un audit ou d&apos;un litige, une preuve ne vaut
+              que si elle ne dépend ni de votre parole, ni de la nôtre. La garantie est ici
+              mathématique et publique.
+            </>
+          }
+        />
+        <CryptoBasis
+          intro={
+            <>
+              Pas besoin d&apos;être expert : vos documents reposent sur des standards éprouvés,
+              les mêmes qu&apos;utilisent les banques et les États.
+            </>
+          }
+        />
+
         {/* ── CTA ─────────────────────────────────────────────── */}
-        <section className="cta-band" style={{ marginTop: "4rem" }}>
+        <section className="cta-band" style={{ marginTop: "4.5rem" }}>
           <h2>Sécurisez votre prochain document dès aujourd&apos;hui.</h2>
           <p>Créez un compte gratuit et générez votre première preuve en quelques minutes.</p>
           <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>

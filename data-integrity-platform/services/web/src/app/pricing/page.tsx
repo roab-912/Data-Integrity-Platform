@@ -4,6 +4,7 @@ import { getActiveSubscription, hasAccess } from "@/lib/subscriptions";
 import { env } from "@/lib/env";
 import PricingGrid from "@/components/PricingGrid";
 import PublicHeader from "@/components/PublicHeader";
+import { ConfianceVsPreuve, CryptoBasis } from "@/components/marketing";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Tarifs — Data Integrity Platform" };
@@ -57,6 +58,26 @@ export default async function PricingPage() {
           popularId={popularId}
           trialEndsAt={trialEndsAt}
           trialing={Boolean(trialing)}
+        />
+
+        <ConfianceVsPreuve
+          title="Ce que vous payez : une preuve, pas une promesse"
+          intro={
+            <>
+              Quel que soit le plan, la garantie reste la même — mathématique et publique. Vous ne
+              payez pas notre parole, mais des preuves opposables que vous et vos interlocuteurs
+              pouvez vérifier sans nous.
+            </>
+          }
+        />
+        <CryptoBasis
+          intro={
+            <>
+              Tous les plans s&apos;appuient sur les mêmes standards éprouvés — empreinte
+              cryptographique, ancrage sur blockchain publique et horodatage RFC 3161. Les plans
+              supérieurs ajoutent du volume et des garanties, jamais une sécurité « au rabais ».
+            </>
+          }
         />
       </main>
     </div>

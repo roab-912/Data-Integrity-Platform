@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSessionUser } from "@/lib/session";
 import PublicHeader from "@/components/PublicHeader";
+import { ConfianceVsPreuve, CryptoBasis } from "@/components/marketing";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -94,7 +95,27 @@ export default async function ImmobilierSolutionPage() {
           </div>
         </section>
 
-        <section className="cta-band" style={{ marginTop: "4rem" }}>
+        <ConfianceVsPreuve
+          title="Une preuve qui désamorce le litige"
+          intro={
+            <>
+              Face à un locataire, un acquéreur ou un juge, votre état des lieux ne vaut que s&apos;il
+              ne repose ni sur votre parole, ni sur la nôtre. Ici, la date et l&apos;intégrité sont
+              ancrées publiquement et horodatées par une autorité indépendante.
+            </>
+          }
+        />
+        <CryptoBasis
+          intro={
+            <>
+              Pas besoin d&apos;être expert : baux, états des lieux et diagnostics reposent sur des
+              standards éprouvés — empreinte cryptographique, ancrage public et horodatage RFC 3161 —
+              que chaque partie peut contrôler elle-même.
+            </>
+          }
+        />
+
+        <section className="cta-band" style={{ marginTop: "4.5rem" }}>
           <h2>Sécurisez votre prochain bail ou état des lieux.</h2>
           <p>Créez un compte gratuit et générez votre première preuve en quelques minutes.</p>
           <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>

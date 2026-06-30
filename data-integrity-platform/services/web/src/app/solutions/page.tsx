@@ -1,5 +1,6 @@
 import Link from "next/link";
 import PublicHeader from "@/components/PublicHeader";
+import { ConfianceVsPreuve, CryptoBasis } from "@/components/marketing";
 
 export const metadata = {
   title: "Solutions par métier — Preuves d'intégrité | Data Integrity Platform",
@@ -69,7 +70,17 @@ export default function SolutionsHubPage() {
           ))}
         </div>
 
-        <section className="cta-band" style={{ marginTop: "4rem" }}>
+        <ConfianceVsPreuve
+          intro={
+            <>
+              Quel que soit votre métier, le socle est identique : vous ne demandez à personne de
+              vous croire. La preuve est mathématique, ancrée publiquement et vérifiable par tous.
+            </>
+          }
+        />
+        <CryptoBasis />
+
+        <section className="cta-band" style={{ marginTop: "4.5rem" }}>
           <h2>Votre métier n&apos;est pas listé ?</h2>
           <p>Le service s&apos;adapte à tout document. Créez un compte ou parlez-en avec nous.</p>
           <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>

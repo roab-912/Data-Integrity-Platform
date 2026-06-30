@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSessionUser } from "@/lib/session";
 import PublicHeader from "@/components/PublicHeader";
+import { ConfianceVsPreuve, CryptoBasis } from "@/components/marketing";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -43,7 +44,7 @@ export default async function ItCyberSolutionPage() {
               <Link href="/signup" className="btn btn-primary">Créer un compte</Link>
             )}
             <Link href="/verify" className="btn btn-ghost">Vérifier une preuve</Link>
-            <Link href="/solutions/rh-finance" className="btn btn-ghost">Vous êtes plutôt RH / Finance ?</Link>
+            <Link href="/solutions" className="btn btn-ghost">Voir tous les métiers</Link>
           </div>
 
           <p className="muted" style={{ fontSize: "0.85rem", marginTop: "1rem" }}>
@@ -105,8 +106,28 @@ export default async function ItCyberSolutionPage() {
           </div>
         </section>
 
+        <ConfianceVsPreuve
+          title="Tamper-evident, pas « tamper-trust »"
+          intro={
+            <>
+              Un log n&apos;est probant que s&apos;il ne repose sur la confiance en aucun
+              administrateur — y compris les vôtres et les nôtres. L&apos;intégrité est garantie par
+              l&apos;ancrage on-chain et l&apos;horodatage, pas par une politique interne.
+            </>
+          }
+        />
+        <CryptoBasis
+          intro={
+            <>
+              Des primitives standards et auditables : hachage keccak-256 / SHA-256, arbres de
+              Merkle, ancrage Ethereum et jetons RFC 3161 — recalculables par le vérificateur
+              open-source.
+            </>
+          }
+        />
+
         {/* ── CTA ─────────────────────────────────────────────── */}
-        <section className="cta-band" style={{ marginTop: "4rem" }}>
+        <section className="cta-band" style={{ marginTop: "4.5rem" }}>
           <h2>Rendez vos journaux infalsifiables.</h2>
           <p>Créez un compte, récupérez une clé API et ancrez votre premier flux en quelques minutes.</p>
           <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>

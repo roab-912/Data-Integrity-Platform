@@ -96,6 +96,7 @@ export async function getSaasStats(): Promise<SaasStats> {
        FROM plans p
        LEFT JOIN subscriptions s ON s.plan_id = p.id
        LEFT JOIN users u ON u.id = s.user_id
+       WHERE p.id <> 'free'   -- plan technique (limites de repli après downgrade), pas une offre vendue
        GROUP BY p.id, p.name, p.price_cents, p.sort_order
        ORDER BY p.sort_order ASC`,
     ),

@@ -33,29 +33,35 @@ function isContact(plan: Plan): boolean {
   return (plan.features as { contact?: boolean })?.contact === true;
 }
 
-/** Builds the "garanties" bullet list from the plan's feature flags. */
+/** Builds the "garanties" bullet list from the plan's feature flags.
+ *
+ * Ordre voulu, du socle commun vers les options : preuve (horodatage + ancrage),
+ * vérification (en ligne + hors-ligne), puis ce qui se débloque par palier
+ * (modèles d'écriture, espaces de travail, et les garanties Enterprise). Les
+ * lignes SSO / SLA n'apparaissent que sur Enterprise, donc elles ne polluent pas
+ * les paliers self-serve. */
 function guarantees(plan: Plan): string[] {
   const f = (plan.features ?? {}) as Record<string, unknown>;
   const out: string[] = [];
   if (f.rfc3161) out.push("Horodatage RFC 3161");
-  if (f.anchoring === "mainnet_dedicated") out.push("Ancrage L1 mainnet dédié");
-  else out.push("Ancrage L2 + L1");
-  out.push("Signature & API d'intégration");
+  out.push(f.anchoring === "mainnet_dedicated" ? "Ancrage L1 mainnet dédié" : "Ancrage L2 + L1");
+  out.push("Vérificateur en ligne");
   out.push("Vérificateur hors-ligne open-source");
   if (f.customTemplates) out.push("Modèles d'écriture personnalisés");
   else if (f.templates) out.push("Modèles d'écriture prédéfinis");
   else out.push("Écritures brutes (JSON) & fichier");
   if (f.workspaces) out.push("Espaces de travail métier");
   if (f.sso) out.push("SSO");
-  if (f.retention === "extended") out.push("Rétention étendue");
-  const support: Record<string, string> = {
-    email: "Support e-mail",
-    priority: "Support prioritaire",
-    dedicated: "Support dédié",
-  };
-  if (typeof f.support === "string" && support[f.support]) out.push(support[f.support]);
   if (f.sla) out.push("SLA & DPA");
   return out;
+}
+
+/** Garanties d'un plan qui ne figurent pas déjà dans le plan inférieur — ce que
+ * l'on gagne « en plus ». Si `prev` est absent, on renvoie la liste complète. */
+function addedGuarantees(plan: Plan, prev: Plan | null): string[] {
+  if (!prev) return guarantees(plan);
+  const prevSet = new Set(guarantees(prev));
+  return guarantees(plan).filter((g) => !prevSet.has(g));
 }
 
 export default function PricingGrid({ plans, currentPlanId, authed, contactEmail, popularId = null, trialEndsAt = null, trialing = false }: Props) {
@@ -64,8 +70,12 @@ export default function PricingGrid({ plans, currentPlanId, authed, contactEmail
   // La grille ne présente que les offres self-serve (Starter / Business / Pro).
   // Les offres « sur devis » (Enterprise / on-premise) sont présentées à part,
   // dans une section dédiée en dessous.
-  const selfServePlans = plans.filter((p) => !isContact(p));
+  const selfServePlans = plans
+    .filter((p) => !isContact(p))
+    .sort((a, b) => a.price_cents - b.price_cents);
   const contactPlans = plans.filter(isContact);
+  // Le plan self-serve le plus cher sert de base aux offres « sur devis ».
+  const topSelfServe = selfServePlans[selfServePlans.length - 1] ?? null;
 
   return (
     <div>
@@ -99,10 +109,12 @@ export default function PricingGrid({ plans, currentPlanId, authed, contactEmail
           alignItems: "start",
         }}
       >
-        {selfServePlans.map((plan) => {
+        {selfServePlans.map((plan, index) => {
           const isCurrent = currentPlanId === plan.id;
           const contact = isContact(plan);
           const isPopular = plan.id === popularId;
+          const prevPlan = index > 0 ? selfServePlans[index - 1] : null;
+          const extras = addedGuarantees(plan, prevPlan);
           const annual = billing === "annual";
           const annualCents = plan.price_cents_annual;
           const showAnnual = annual && annualCents != null;
@@ -187,7 +199,14 @@ export default function PricingGrid({ plans, currentPlanId, authed, contactEmail
                     ? "Preuves sur mesure"
                     : `${plan.monthly_proof_limit.toLocaleString("fr-FR")} preuve${plan.monthly_proof_limit > 1 ? "s" : ""} / mois`}
                 </li>
-                {guarantees(plan).map((g) => (
+                {prevPlan && (
+                  <li style={{ listStyle: "none", marginLeft: "-0.2rem" }}>
+                    <span style={{ color: "var(--muted)" }}>Inclut le plan </span>
+                    <strong>{prevPlan.name}</strong>
+                    <span style={{ color: "var(--muted)" }}>, et&nbsp;:</span>
+                  </li>
+                )}
+                {extras.map((g) => (
                   <li key={g} style={{ color: "var(--muted)" }}>
                     {g}
                   </li>
@@ -253,7 +272,14 @@ export default function PricingGrid({ plans, currentPlanId, authed, contactEmail
                   <strong>Volume d&apos;écritures &amp; de preuves sur mesure</strong>
                 </li>
                 <li>Installation on-premise ou cloud privé</li>
-                {guarantees(plan).map((g) => (
+                {topSelfServe && (
+                  <li style={{ listStyle: "none", marginLeft: "-0.2rem" }}>
+                    <span style={{ color: "var(--muted)" }}>Inclut le plan </span>
+                    <strong>{topSelfServe.name}</strong>
+                    <span style={{ color: "var(--muted)" }}>, et&nbsp;:</span>
+                  </li>
+                )}
+                {addedGuarantees(plan, topSelfServe).map((g) => (
                   <li key={g} style={{ color: "var(--muted)" }}>
                     {g}
                   </li>

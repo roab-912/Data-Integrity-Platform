@@ -1,6 +1,7 @@
 import Link from "next/link";
 import VerifyWidget from "@/components/VerifyWidget";
 import PublicHeader from "@/components/PublicHeader";
+import { TrustlessPillars, CryptoBasis } from "@/components/marketing";
 
 export const metadata = { title: "Vérifier une preuve — Data Integrity Platform" };
 
@@ -21,6 +22,28 @@ export default function VerifyPage() {
           <VerifyWidget />
         </div>
       </main>
+
+      <section style={{ maxWidth: 980, margin: "0 auto", padding: "0 1.5rem 5rem" }}>
+        <TrustlessPillars
+          title="Cette vérification ne dépend pas de nous"
+          intro={
+            <>
+              Vous n&apos;avez pas besoin d&apos;un compte ni de notre serveur pour contrôler une
+              preuve. Tout repose sur des normes cryptographiques publiques que vous — ou un juge,
+              un auditeur, un client — pouvez recalculer en toute autonomie.
+            </>
+          }
+        />
+        <CryptoBasis
+          intro={
+            <>
+              C&apos;est exactement ce que vérifie cette page : l&apos;empreinte du fichier,
+              son ancrage sur une blockchain publique et son horodatage RFC 3161 — recalculés et
+              confrontés à la preuve fournie.
+            </>
+          }
+        />
+      </section>
     </div>
   );
 }
