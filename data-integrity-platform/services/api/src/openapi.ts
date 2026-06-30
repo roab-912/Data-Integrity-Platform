@@ -718,7 +718,7 @@ export const openApiDocument: OpenAPIV3.Document = {
       get: {
         tags: ["Entries"],
         summary: "Lister les ecritures",
-        description: "Retourne les ecritures avec pagination par curseur (sequence_number). Filtrable par client_id et/ou statut.",
+        description: "Retourne les ecritures avec pagination par curseur (sequence_number). Filtrable par client_id et/ou statut. Triable par `order` (asc par defaut, desc pour les plus recentes d'abord).",
         parameters: [
           {
             name: "client_id",
@@ -756,6 +756,12 @@ export const openApiDocument: OpenAPIV3.Document = {
             in: "query",
             schema: { type: "integer" },
             description: "Curseur de pagination : sequence_number du dernier element de la page precedente. Retourne par next_cursor.",
+          },
+          {
+            name: "order",
+            in: "query",
+            schema: { type: "string", enum: ["asc", "desc"], default: "asc" },
+            description: "Ordre de tri par sequence_number : `asc` = plus anciennes d'abord (defaut), `desc` = plus recentes d'abord.",
           },
         ],
         responses: {

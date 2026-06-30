@@ -78,6 +78,7 @@ const ENDPOINTS: Endpoint[] = [
       { name: "tags_mode", example: "and", desc: "and (tous) | or (au moins un)" },
       { name: "limit", example: "50", desc: "1 à 200 (défaut 50)" },
       { name: "cursor", example: "", desc: "Curseur de pagination (sequence_number)" },
+      { name: "order", example: "desc", desc: "asc (plus anciennes) | desc (plus récentes d'abord)" },
     ],
   },
   {

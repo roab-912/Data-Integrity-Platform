@@ -119,6 +119,7 @@ En cas de dépassement : HTTP 429. Attendre la valeur de `RateLimit-Reset`.
 | `tags_mode` | `and\|or` | `and` | Tous les tags (AND) ou l'un d'eux (OR) |
 | `limit` | int 1-200 | 50 | Nombre de résultats |
 | `cursor` | int | — | Curseur de pagination (sequence_number) |
+| `order` | `asc\|desc` | `asc` | Tri par `sequence_number` : `asc` = plus anciennes d'abord, `desc` = plus récentes d'abord |
 
 **Réponse 200** :
 ```json

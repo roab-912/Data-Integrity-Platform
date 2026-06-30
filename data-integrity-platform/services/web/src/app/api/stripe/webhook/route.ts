@@ -44,6 +44,8 @@ async function handleSubscription(sub: Stripe.Subscription): Promise<void> {
   if (!plan) return;
 
   const periodEnd = stripePeriodEndUnix(sub);
+  const billingInterval =
+    sub.items.data[0]?.price?.recurring?.interval === "year" ? "year" : "month";
 
   await activateSubscription({
     userId,
@@ -54,6 +56,7 @@ async function handleSubscription(sub: Stripe.Subscription): Promise<void> {
     stripeSubscriptionId: sub.id,
     currentPeriodEnd: periodEnd ? new Date(periodEnd * 1000) : null,
     cancelAtPeriodEnd: sub.cancel_at_period_end ?? false,
+    billingInterval,
   });
 }
 

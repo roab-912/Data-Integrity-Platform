@@ -25,6 +25,8 @@ export interface ListEntriesParams {
   tags_mode?: "and" | "or";
   limit: number;
   cursor?: number;
+  /** Sort by sequence number. Default 'asc' (oldest first) for back-compat. */
+  order?: "asc" | "desc";
 }
 
 export interface ListEntriesResult {
@@ -96,6 +98,7 @@ export async function getEntryById(id: string): Promise<Entry | null> {
 export async function listEntries(
   params: ListEntriesParams,
 ): Promise<ListEntriesResult> {
+  const desc = params.order === "desc";
   const conditions: string[] = [];
   const values: unknown[] = [];
   let paramIndex = 1;
@@ -120,7 +123,7 @@ export async function listEntries(
   }
 
   if (params.cursor) {
-    conditions.push(`sequence_number > $${paramIndex++}`);
+    conditions.push(`sequence_number ${desc ? "<" : ">"} $${paramIndex++}`);
     values.push(params.cursor);
   }
 
@@ -133,7 +136,7 @@ export async function listEntries(
   const query = `
     SELECT * FROM entries
     ${whereClause}
-    ORDER BY sequence_number ASC
+    ORDER BY sequence_number ${desc ? "DESC" : "ASC"}
     LIMIT $${paramIndex}
   `;
 

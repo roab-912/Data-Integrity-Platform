@@ -79,7 +79,7 @@ const ACCESS_STATUSES = "('active','trialing','past_due')";
 // Admin accounts are operational (they exist to run/observe the platform, not to
 // "sell"), so they are excluded from every business metric below.
 export async function getSaasStats(): Promise<SaasStats> {
-  const [usersRes, planRes] = await Promise.all([
+  const [usersRes, planRes, mrrRes] = await Promise.all([
     pool.query<{ count: string }>("SELECT COUNT(*) AS count FROM users WHERE role <> 'admin'"),
     pool.query<{
       plan_id: string;
@@ -100,6 +100,19 @@ export async function getSaasStats(): Promise<SaasStats> {
        GROUP BY p.id, p.name, p.price_cents, p.sort_order
        ORDER BY p.sort_order ASC`,
     ),
+    // MRR normalisé au mois : un abonnement annuel compte pour son prix annuel
+    // divisé par 12 (soit −20 % vs le mensuel), pas pour le prix mensuel plein.
+    pool.query<{ mrr_cents: string }>(
+      `SELECT COALESCE(ROUND(SUM(
+                CASE WHEN s.billing_interval = 'year'
+                     THEN COALESCE(p.price_cents_annual, p.price_cents * 12) / 12.0
+                     ELSE p.price_cents
+                END)), 0) AS mrr_cents
+       FROM subscriptions s
+       JOIN plans p ON p.id = s.plan_id
+       JOIN users u ON u.id = s.user_id
+       WHERE s.status IN ('active', 'past_due') AND u.role <> 'admin' AND p.id <> 'free'`,
+    ),
   ]);
 
   const by_plan: PlanBreakdownRow[] = planRes.rows.map((r) => ({
@@ -113,8 +126,9 @@ export async function getSaasStats(): Promise<SaasStats> {
 
   const active_subscriptions = by_plan.reduce((acc, p) => acc + p.active_subs, 0);
   const trialing_subscriptions = by_plan.reduce((acc, p) => acc + p.trialing_subs, 0);
-  // MRR counts only paying subscriptions — trials generate no revenue yet.
-  const mrr_cents = by_plan.reduce((acc, p) => acc + p.price_cents * p.paying_subs, 0);
+  // MRR counts only paying subscriptions (trials generate no revenue) and is
+  // normalised to a monthly figure — annual plans contribute price/12 (−20 %).
+  const mrr_cents = Number(mrrRes.rows[0]?.mrr_cents ?? 0);
 
   return {
     total_users: Number(usersRes.rows[0]?.count ?? 0),

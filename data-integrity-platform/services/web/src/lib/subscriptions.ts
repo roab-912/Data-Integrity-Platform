@@ -147,6 +147,8 @@ interface ActivateParams {
   stripeSubscriptionId?: string | null;
   currentPeriodEnd?: Date | null;
   cancelAtPeriodEnd?: boolean;
+  /** Stripe billing interval of the subscribed price — drives the admin MRR. */
+  billingInterval?: "month" | "year";
 }
 
 /**
@@ -164,6 +166,7 @@ export async function activateSubscription(params: ActivateParams): Promise<void
     stripeSubscriptionId = null,
     currentPeriodEnd = null,
     cancelAtPeriodEnd = false,
+    billingInterval = "month",
   } = params;
 
   // Provision/adjust the API key before touching subscription rows.
@@ -206,20 +209,21 @@ export async function activateSubscription(params: ActivateParams): Promise<void
       await client.query(
         `INSERT INTO subscriptions
            (user_id, plan_id, status, stripe_customer_id, stripe_subscription_id,
-            current_period_end, cancel_at_period_end, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+            current_period_end, cancel_at_period_end, billing_interval, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
          ON CONFLICT (stripe_subscription_id)
          DO UPDATE SET plan_id = EXCLUDED.plan_id, status = EXCLUDED.status,
                        stripe_customer_id = EXCLUDED.stripe_customer_id,
                        current_period_end = EXCLUDED.current_period_end,
-                       cancel_at_period_end = EXCLUDED.cancel_at_period_end, updated_at = NOW()`,
-        [userId, plan.id, status, stripeCustomerId, stripeSubscriptionId, currentPeriodEnd, cancelAtPeriodEnd],
+                       cancel_at_period_end = EXCLUDED.cancel_at_period_end,
+                       billing_interval = EXCLUDED.billing_interval, updated_at = NOW()`,
+        [userId, plan.id, status, stripeCustomerId, stripeSubscriptionId, currentPeriodEnd, cancelAtPeriodEnd, billingInterval],
       );
     } else {
-      // Free plan (no Stripe subscription).
+      // Free plan (no Stripe subscription) — always treated as monthly.
       await client.query(
-        `INSERT INTO subscriptions (user_id, plan_id, status, current_period_end, updated_at)
-         VALUES ($1, $2, $3, $4, NOW())`,
+        `INSERT INTO subscriptions (user_id, plan_id, status, current_period_end, billing_interval, updated_at)
+         VALUES ($1, $2, $3, $4, 'month', NOW())`,
         [userId, plan.id, status, currentPeriodEnd],
       );
     }

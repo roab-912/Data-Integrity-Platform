@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getClientApiKey, userApiFetch, type ListEntriesResult } from "@/lib/client-api";
-import EntriesTable from "@/components/EntriesTable";
+import { getClientApiKey } from "@/lib/client-api";
+import EntriesPager from "@/components/EntriesPager";
 import SubscribeNotice from "@/components/SubscribeNotice";
-import AutoRefresh from "@/components/AutoRefresh";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mes documents — Data Integrity Platform" };
@@ -40,21 +39,15 @@ export default async function EntriesPage({
       {!key ? (
         <SubscribeNotice />
       ) : (
-        <EntriesList userId={user.id} status={status} />
+        <EntriesList status={status} />
       )}
     </div>
   );
 }
 
-async function EntriesList({ userId, status }: { userId: string; status: string }) {
-  const qs = new URLSearchParams({ limit: "50" });
-  if (status) qs.set("status", status);
-  const result = await userApiFetch<ListEntriesResult>(userId, `/api/v1/entries?${qs.toString()}`);
-  const inflight = result.entries.some((e) => e.status === "pending");
-
+function EntriesList({ status }: { status: string }) {
   return (
     <>
-      <AutoRefresh enabled={inflight} />
       <nav style={{ display: "flex", gap: "0.5rem", margin: "1.25rem 0", flexWrap: "wrap" }}>
         {STATUSES.map((s) => {
           const isActive = status === s.value;
@@ -74,7 +67,7 @@ async function EntriesList({ userId, status }: { userId: string; status: string 
       {/* Full-bleed: let the wide table use the viewport width, escaping the
           centered 980px page container, so each row fits on a single line. */}
       <div style={wideTable}>
-        <EntriesTable entries={result.entries} />
+        <EntriesPager status={status} />
       </div>
     </>
   );

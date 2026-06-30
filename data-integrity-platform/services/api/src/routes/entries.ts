@@ -55,6 +55,7 @@ const listEntriesSchema = z.object({
   tags_mode: z.enum(["and", "or"]).default("and"),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   cursor: z.coerce.number().int().positive().optional(),
+  order: z.enum(["asc", "desc"]).default("asc"),
 });
 
 router.post(
