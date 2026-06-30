@@ -6,13 +6,13 @@ import SubscribeNotice from "@/components/SubscribeNotice";
 import AutoRefresh from "@/components/AutoRefresh";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Écritures — Data Integrity Platform" };
+export const metadata = { title: "Mes documents — Data Integrity Platform" };
 
 const STATUSES = [
   { value: "", label: "Tous" },
-  { value: "pending", label: "En attente" },
-  { value: "anchored_l2", label: "Ancré L2" },
-  { value: "anchored_l1", label: "Ancré L1" },
+  { value: "pending", label: "En cours" },
+  { value: "anchored_l2", label: "Protégé" },
+  { value: "anchored_l1", label: "Confirmé" },
 ];
 
 export default async function EntriesPage({
@@ -29,10 +29,10 @@ export default async function EntriesPage({
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
-        <h1 style={{ fontSize: "1.8rem", margin: 0 }}>Écritures</h1>
+        <h1 style={{ fontSize: "1.8rem", margin: 0 }}>Mes documents</h1>
         {key && (
           <Link href="/app/entries/new" className="btn btn-primary btn-sm">
-            + Nouvelle écriture
+            + Protéger un document
           </Link>
         )}
       </div>

@@ -23,10 +23,10 @@ export default async function AppLayout({
             <span className="brand-dot" />
             Data Integrity
           </Link>
-          <NavLink href="/app" exact>Dashboard</NavLink>
-          <NavLink href="/app/entries">Écritures</NavLink>
+          <NavLink href="/app" exact>Accueil</NavLink>
+          <NavLink href="/app/entries">Mes documents</NavLink>
           {entitlements.templates && <NavLink href="/app/templates">Modèles</NavLink>}
-          <NavLink href="/app/proofs">Preuves</NavLink>
+          <NavLink href="/app/proofs">Mes preuves</NavLink>
           <NavLink href="/app/billing">Facturation</NavLink>
         </div>
         <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>

@@ -185,23 +185,23 @@ function ConfirmDialog({
               <span className="muted">Tous</span>
             )}
           </Row>
-          <Row label="Date de début">{fmtDate(preview.from) ?? <span className="muted">Depuis la 1re écriture</span>}</Row>
-          <Row label="Date de fin">{fmtDate(preview.to) ?? <span className="muted">Jusqu&apos;à la dernière</span>}</Row>
+          <Row label="Date de début">{fmtDate(preview.from) ?? <span className="muted">Depuis le 1er document</span>}</Row>
+          <Row label="Date de fin">{fmtDate(preview.to) ?? <span className="muted">Jusqu&apos;au dernier</span>}</Row>
           {(preview.first_entry_at || preview.last_entry_at) && (
-            <Row label="Écritures concernées">
+            <Row label="Documents concernés">
               <span className="muted" style={{ fontSize: "0.85rem" }}>
                 du {fmtDate(preview.first_entry_at) ?? "?"} au {fmtDate(preview.last_entry_at) ?? "?"}
               </span>
             </Row>
           )}
-          <Row label="Nombre d'écritures">
+          <Row label="Nombre de documents">
             <strong style={{ fontSize: "1.35rem", color: empty ? "var(--danger)" : "var(--fg)" }}>{count}</strong>
           </Row>
         </dl>
 
         {empty && (
           <p style={{ color: "var(--danger)", fontSize: "0.85rem", marginBottom: "0.75rem" }}>
-            Aucune écriture ancrée ne correspond à ces critères — il n&apos;y a rien à générer.
+            Aucun document protégé ne correspond à ces critères — il n&apos;y a rien à générer.
           </p>
         )}
 

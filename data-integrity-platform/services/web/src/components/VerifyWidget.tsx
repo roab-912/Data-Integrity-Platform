@@ -196,7 +196,7 @@ export default function VerifyWidget() {
             <CheckRow
               ok={result.entries_verified === result.entries_total}
               label="Empreintes recalculées & preuves de Merkle L2"
-              detail={`${result.entries_verified} / ${result.entries_total} écriture(s) vérifiée(s)`}
+              detail={`${result.entries_verified} / ${result.entries_total} document(s) vérifié(s)`}
             />
             <CheckRow
               ok={result.l2_anchors_verified > 0}
@@ -231,8 +231,8 @@ export default function VerifyWidget() {
                 label="Fichier original"
                 detail={
                   result.file_match.matched
-                    ? `Correspond à l'écriture ${result.file_match.entry_id?.slice(0, 8)} « ${result.file_match.filename ?? "?"} »`
-                    : result.file_match.reason || "Ne correspond à aucune écriture ancrée"
+                    ? `Correspond au document ${result.file_match.entry_id?.slice(0, 8)} « ${result.file_match.filename ?? "?"} »`
+                    : result.file_match.reason || "Ne correspond à aucun document protégé"
                 }
               />
             )}

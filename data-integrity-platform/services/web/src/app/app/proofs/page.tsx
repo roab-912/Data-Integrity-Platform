@@ -70,7 +70,7 @@ async function ProofsContent({ userId }: { userId: string }) {
       <section className="card" style={{ margin: "1.25rem 0" }}>
         <h2 style={{ fontSize: "1rem", marginTop: 0 }}>Générer une preuve</h2>
         <p className="muted" style={{ fontSize: "0.85rem", marginTop: 0 }}>
-          Sélectionnez une période et/ou des tags pour les écritures à inclure.
+          Sélectionnez une période et/ou des mots-clés pour choisir les documents à inclure.
         </p>
         <ProofGenerateForm />
       </section>

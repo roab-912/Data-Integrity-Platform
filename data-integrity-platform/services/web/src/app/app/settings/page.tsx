@@ -60,7 +60,7 @@ export default async function SettingsPage() {
         <h2 style={{ fontSize: "1.1rem", marginTop: 0 }}>Mes données</h2>
         <p className="muted" style={{ marginTop: 0, fontSize: "0.9rem" }}>
           Téléchargez l&apos;ensemble des données que nous détenons sur vous (profil, abonnement,
-          écritures et preuves) au format JSON — droit d&apos;accès et de portabilité (RGPD).
+          documents et preuves) au format JSON — droit d&apos;accès et de portabilité (RGPD).
         </p>
         <a href="/api/account/export" download className="btn btn-ghost btn-sm">
           Exporter mes données (JSON)

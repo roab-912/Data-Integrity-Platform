@@ -24,26 +24,41 @@ export default async function DashboardPage() {
   return (
     <div>
       <header style={{ marginBottom: "1.75rem" }}>
-        <h1 style={{ fontSize: "1.9rem", margin: 0 }}>Tableau de bord</h1>
+        <h1 style={{ fontSize: "1.9rem", margin: 0 }}>Accueil</h1>
         <p className="muted" style={{ margin: "0.35rem 0 0" }}>Bienvenue, {user.email}.</p>
       </header>
 
+      {/* First-run onboarding: clear single next step before any data exists. */}
+      {active && stats.entries.total === 0 && (
+        <section
+          className="card"
+          style={{ marginBottom: "1rem", borderColor: "var(--accent)", background: "var(--accent-soft)" }}
+        >
+          <h2 style={{ margin: "0 0 0.35rem", fontSize: "1.15rem" }}>Protégez votre premier document</h2>
+          <p className="muted" style={{ margin: "0 0 1rem", maxWidth: 560 }}>
+            Déposez un fichier : nous en calculons une empreinte unique et la scellons. En quelques
+            secondes, vous obtenez une preuve datée et infalsifiable — sans aucune compétence technique.
+          </p>
+          <Link href="/app/entries/new" className="btn btn-primary btn-sm">Protéger un document →</Link>
+        </section>
+      )}
+
       <div className="grid-stats">
-        <StatCard label="Écritures totales" value={stats.entries.total.toLocaleString("fr-FR")} accent />
+        <StatCard label="Documents protégés" value={stats.entries.total.toLocaleString("fr-FR")} accent />
         <StatCard
-          label="Ancrées (L1)"
+          label="Confirmés"
           value={stats.entries.anchored_l1.toLocaleString("fr-FR")}
-          sub={`${stats.entries.anchored_l2.toLocaleString("fr-FR")} en L2`}
+          sub={`${stats.entries.anchored_l2.toLocaleString("fr-FR")} en cours de protection`}
         />
         <StatCard label="Preuves prêtes" value={stats.proofs.ready.toLocaleString("fr-FR")} sub={`${stats.proofs.total} au total`} />
-        <StatCard label="Quota écritures" value={usage ? `${quotaPct}%` : "—"} sub={active && sub ? sub.plan_name : "Aucun plan"} />
+        <StatCard label="Quota de documents" value={usage ? `${quotaPct}%` : "—"} sub={active && sub ? sub.plan_name : "Aucun plan"} />
       </div>
 
       {(usage || proofUsage) && (
         <section className="card" style={{ marginTop: "1rem" }}>
           <h2 style={cardTitle}>Quotas ce mois-ci</h2>
           <div style={{ display: "grid", gap: "1.25rem", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
-            {usage && <QuotaBar used={usage.used} limit={usage.limit} label="Écritures" />}
+            {usage && <QuotaBar used={usage.used} limit={usage.limit} label="Documents" />}
             {proofUsage && <QuotaBar used={proofUsage.used} limit={proofUsage.limit} label="Preuves" />}
           </div>
         </section>
@@ -52,11 +67,11 @@ export default async function DashboardPage() {
       <div style={twoCol}>
         <section className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "0.5rem" }}>
-            <h2 style={cardTitle}>Écritures — 30 derniers jours</h2>
+            <h2 style={cardTitle}>Documents — 30 derniers jours</h2>
             <span className="muted" style={{ fontSize: "0.8rem" }}>par jour</span>
           </div>
           <Columns
-            caption="écritures"
+            caption="documents"
             data={activity.map((d) => ({
               label: new Date(d.date).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }),
               value: d.count,
@@ -81,21 +96,21 @@ export default async function DashboardPage() {
 
       <div style={twoCol}>
         <section className="card">
-          <h2 style={cardTitle}>Écritures par statut</h2>
+          <h2 style={cardTitle}>Vos documents par statut</h2>
           {stats.entries.total > 0 ? (
             <Donut
               centerValue={stats.entries.total.toLocaleString("fr-FR")}
-              centerLabel="écritures"
+              centerLabel="documents"
               data={[
-                { label: "En attente", value: stats.entries.pending, color: STATUS_COLORS.pending },
-                { label: "Ancré L2", value: stats.entries.anchored_l2, color: STATUS_COLORS.anchored_l2 },
-                { label: "Ancré L1", value: stats.entries.anchored_l1, color: STATUS_COLORS.anchored_l1 },
+                { label: "En cours", value: stats.entries.pending, color: STATUS_COLORS.pending },
+                { label: "Protégé", value: stats.entries.anchored_l2, color: STATUS_COLORS.anchored_l2 },
+                { label: "Confirmé", value: stats.entries.anchored_l1, color: STATUS_COLORS.anchored_l1 },
               ]}
             />
           ) : (
             <p className="muted">
-              Aucune écriture pour l&apos;instant.{" "}
-              {active ? <Link href="/app/entries/new">Créer la première →</Link> : null}
+              Aucun document protégé pour l&apos;instant.{" "}
+              {active ? <Link href="/app/entries/new">Protéger mon premier document →</Link> : null}
             </p>
           )}
         </section>
@@ -119,13 +134,18 @@ export default async function DashboardPage() {
         </section>
       </div>
 
-      <section className="card card-tight" style={{ marginTop: "1rem" }}>
-        <span className="muted" style={{ fontSize: "0.82rem" }}>Identifiant client</span>
+      <details className="card card-tight" style={{ marginTop: "1rem" }}>
+        <summary style={{ cursor: "pointer", fontSize: "0.85rem", fontWeight: 600 }}>
+          Accès développeur (API)
+        </summary>
+        <span className="muted" style={{ fontSize: "0.82rem", display: "block", marginTop: "0.75rem" }}>
+          Identifiant client
+        </span>
         <div style={{ marginTop: "0.3rem", display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
           <code style={{ fontSize: "0.85rem", wordBreak: "break-all" }}>{user.client_id}</code>
           <Link href="/app/api-key" style={{ fontSize: "0.85rem" }}>Gérer ma clé API →</Link>
         </div>
-      </section>
+      </details>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { builtinTemplatesFor } from "@/lib/templates";
 import { listUserTemplates } from "@/lib/templates-db";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Nouvelle écriture — Data Integrity Platform" };
+export const metadata = { title: "Protéger un document — Data Integrity Platform" };
 
 export default async function NewEntryPage() {
   const user = await requireUser();
@@ -28,9 +28,14 @@ export default async function NewEntryPage() {
   return (
     <div>
       <Link href="/app/entries" style={{ fontSize: "0.85rem" }}>
-        ← Écritures
+        ← Mes documents
       </Link>
-      <h1 style={{ fontSize: "1.8rem" }}>Nouvelle écriture</h1>
+      <h1 style={{ fontSize: "1.8rem", marginBottom: "0.25rem" }}>Protéger un document</h1>
+      <p className="muted" style={{ marginTop: 0, maxWidth: 640 }}>
+        Déposez un fichier (ou remplissez un modèle) : nous en calculons une empreinte unique et la
+        scellons. Votre fichier ne quitte jamais votre ordinateur — seule l&apos;empreinte est
+        enregistrée.
+      </p>
       {key ? (
         <EntryForm builtin={builtin} custom={custom} templatesEnabled={entitlements.templates} />
       ) : (

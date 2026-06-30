@@ -94,6 +94,31 @@ services:
     networks:
       - internal
 
+  # Stripe webhook relay for LOCAL DEV. Forwards live Stripe events to the web
+  # container so subscriptions get written to the DB (the checkout return alone
+  # never creates a subscription — only the webhook does).
+  #
+  # Gated behind the "stripe" profile so it never runs in prod and doesn't crash
+  # when no Stripe key is set. Enable it automatically by adding to your .env:
+  #     COMPOSE_PROFILES=stripe
+  # or run on demand:  docker compose --profile stripe up -d
+  #
+  # Auth is non-interactive via STRIPE_API_KEY (no `stripe login` needed). The
+  # signing secret used here is stable per account — make sure STRIPE_WEBHOOK_SECRET
+  # in .env matches it (see `--print-secret` in the docs/README).
+  stripe:
+    image: stripe/stripe-cli:latest
+    profiles: ["stripe"]
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+    command: listen --forward-to http://web:3002/api/stripe/webhook
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - internal
+
   anchoring:
     build:
       context: .

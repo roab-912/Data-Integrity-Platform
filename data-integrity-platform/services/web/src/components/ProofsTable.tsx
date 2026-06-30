@@ -41,7 +41,7 @@ function FiltersCell({ filters }: { filters: Record<string, unknown> }) {
   const { period, tags, tagsMode, entryIds } = parseFilters(filters);
 
   if (!period && tags.length === 0 && entryIds === 0) {
-    return <span className="muted">Toutes les écritures</span>;
+    return <span className="muted">Tous les documents</span>;
   }
 
   return (
@@ -56,7 +56,7 @@ function FiltersCell({ filters }: { filters: Record<string, unknown> }) {
         </span>
       )}
       {entryIds > 0 && (
-        <span className="muted">{entryIds} écriture(s) ciblée(s)</span>
+        <span className="muted">{entryIds} document(s) ciblé(s)</span>
       )}
     </div>
   );
@@ -92,7 +92,7 @@ export default function ProofsTable({ jobs }: { jobs: ProofJob[] }) {
             <tr>
               <th>Date</th>
               <th>Statut</th>
-              <th>Écritures</th>
+              <th>Documents</th>
               <th>Filtres</th>
               <th>Téléchargement</th>
             </tr>

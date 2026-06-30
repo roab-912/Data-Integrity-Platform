@@ -27,12 +27,12 @@ export default async function TemplatesPage() {
   return (
     <div>
       <Link href="/app/entries" style={{ fontSize: "0.85rem" }}>
-        ← Écritures
+        ← Mes documents
       </Link>
       <h1 style={{ fontSize: "1.8rem" }}>Mes modèles</h1>
       <p className="muted" style={{ marginTop: 0 }}>
         {canCreateTemplates
-          ? "Créez des modèles d'écriture pour ne remplir que les valeurs. Vos modèles sont privés et n'apparaissent que pour vous lors de la création d'une écriture."
+          ? "Créez des modèles pour n'avoir qu'à remplir les champs. Vos modèles sont privés et n'apparaissent que pour vous lors de la protection d'un document."
           : "Accédez aux modèles prédéfinis pour ne remplir que les valeurs. La création de vos propres modèles est réservée à l'offre Pro."}
       </p>
       <TemplatesManager

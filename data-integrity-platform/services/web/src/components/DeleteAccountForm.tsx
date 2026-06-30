@@ -45,8 +45,8 @@ export default function DeleteAccountForm({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div style={{ display: "grid", gap: "0.85rem" }}>
       <p className="muted" style={{ margin: 0, fontSize: "0.9rem" }}>
-        Cette action est <strong>irréversible</strong>. Vos données en clair (contenu des écritures
-        et tags) ainsi que vos preuves seront définitivement effacées ; seules les empreintes
+        Cette action est <strong>irréversible</strong>. Vos données en clair (contenu des documents
+        et mots-clés) ainsi que vos preuves seront définitivement effacées ; seules les empreintes
         cryptographiques sont conservées pour préserver l&apos;intégrité des arbres. Votre clé API
         sera révoquée et votre abonnement annulé.
       </p>

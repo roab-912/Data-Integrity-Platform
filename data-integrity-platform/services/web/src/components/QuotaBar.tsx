@@ -8,7 +8,7 @@ interface Props {
 const UNLIMITED = 1_000_000;
 
 /** Simple monthly-quota progress bar (server component, no interactivity). */
-export default function QuotaBar({ used, limit, label = "Écritures ce mois-ci" }: Props) {
+export default function QuotaBar({ used, limit, label = "Documents ce mois-ci" }: Props) {
   const unlimited = limit >= UNLIMITED;
   const pct = !unlimited && limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   const color = pct >= 100 ? "var(--danger)" : pct >= 80 ? "var(--warning)" : "var(--accent)";

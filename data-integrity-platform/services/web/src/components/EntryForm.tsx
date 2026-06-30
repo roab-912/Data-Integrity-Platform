@@ -163,7 +163,7 @@ export default function EntryForm({ builtin, custom, templatesEnabled = true }: 
     }
 
     if (!userData && !file) {
-      setError("Ajoutez des données et/ou un fichier");
+      setError("Ajoutez un document (fichier) ou remplissez un modèle.");
       return;
     }
     if (file && file.size > MAX_FILE_BYTES) {
@@ -224,9 +224,9 @@ export default function EntryForm({ builtin, custom, templatesEnabled = true }: 
         {templatesEnabled && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem" }}>
             <div>
-              <span className="muted" style={{ fontSize: "0.8rem" }}>Mode</span>
+              <span className="muted" style={{ fontSize: "0.8rem" }}>Type de document</span>
               <div style={{ fontWeight: 600 }}>
-                {mode === "template" && template ? `Modèle : ${template.name}` : "Écriture libre (JSON)"}
+                {mode === "template" && template ? template.name : "Document libre"}
               </div>
             </div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode("picker")}>
@@ -264,24 +264,11 @@ export default function EntryForm({ builtin, custom, templatesEnabled = true }: 
           </div>
         )}
 
-        {/* Free JSON */}
-        {mode === "free" && (
-          <label style={labelStyle}>
-            Données (JSON) <span style={{ fontWeight: 400 }}>— optionnel si un fichier est joint</span>
-            <textarea
-              value={jsonText}
-              onChange={(e) => setJsonText(e.target.value)}
-              rows={8}
-              placeholder={'{\n  "document": "facture-2026-001",\n  "montant": 1250.0\n}'}
-              className="input"
-              style={{ fontFamily: "ui-monospace, monospace", resize: "vertical" }}
-            />
-          </label>
-        )}
-
-        {/* File attachment (all modes) */}
+        {/* File attachment — primary action, works in every mode */}
         <label style={labelStyle}>
-          Fichier à ancrer <span style={{ fontWeight: 400 }}>— optionnel</span>
+          {mode === "template"
+            ? "Pièce jointe — facultatif"
+            : "Votre document"}
           <input
             type="file"
             onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)}
@@ -290,8 +277,8 @@ export default function EntryForm({ builtin, custom, templatesEnabled = true }: 
           />
           <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
             L&apos;empreinte est calculée <strong>dans votre navigateur</strong> ;
-            le fichier n&apos;est <strong>jamais</strong> transmis à l&apos;API ni
-            stocké. Jusqu&apos;à {formatBytes(MAX_FILE_BYTES)}.
+            votre fichier n&apos;est <strong>jamais</strong> envoyé ni stocké sur nos
+            serveurs. Jusqu&apos;à {formatBytes(MAX_FILE_BYTES)}.
           </span>
           {file && (
             <span style={{ fontSize: "0.8rem" }}>
@@ -311,8 +298,29 @@ export default function EntryForm({ builtin, custom, templatesEnabled = true }: 
           )}
         </label>
 
+        {/* Free mode: structured JSON tucked behind an advanced disclosure so
+            non-technical users only see the file picker above. */}
+        {mode === "free" && (
+          <details style={{ border: "1px solid var(--border)", borderRadius: 12, padding: "0.6rem 0.9rem" }}>
+            <summary style={{ cursor: "pointer", fontSize: "0.9rem", fontWeight: 600 }}>
+              Ajouter des données structurées (avancé)
+            </summary>
+            <label style={{ ...labelStyle, marginTop: "0.75rem" }}>
+              Données (JSON) <span style={{ fontWeight: 400 }}>— facultatif si un document est joint</span>
+              <textarea
+                value={jsonText}
+                onChange={(e) => setJsonText(e.target.value)}
+                rows={8}
+                placeholder={'{\n  "document": "facture-2026-001",\n  "montant": 1250.0\n}'}
+                className="input"
+                style={{ fontFamily: "ui-monospace, monospace", resize: "vertical" }}
+              />
+            </label>
+          </details>
+        )}
+
         <label style={labelStyle}>
-          Tags (séparés par des virgules)
+          Mots-clés <span style={{ fontWeight: 400 }}>— pour retrouver ce document plus tard</span>
           <input
             value={tags}
             onChange={(e) => setTags(e.target.value)}
@@ -328,8 +336,8 @@ export default function EntryForm({ builtin, custom, templatesEnabled = true }: 
           {hashProgress !== null
             ? "Calcul de l'empreinte…"
             : pending
-              ? "Envoi..."
-              : "Créer l'écriture"}
+              ? "Protection en cours…"
+              : "Protéger ce document"}
         </button>
       </form>
     </>
@@ -404,11 +412,12 @@ function TemplatePicker({
     <div style={overlay} role="dialog" aria-modal="true">
       <div className="card" style={{ maxWidth: 640, width: "100%", maxHeight: "85vh", overflowY: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-          <h2 style={{ fontSize: "1.2rem", margin: 0 }}>Choisir un modèle</h2>
+          <h2 style={{ fontSize: "1.2rem", margin: 0 }}>Quel type de document ?</h2>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onFree} title="Fermer">✕</button>
         </div>
         <p className="muted" style={{ marginTop: 0, fontSize: "0.88rem" }}>
-          Partez d&apos;un modèle pour ne remplir que les valeurs, ou choisissez une écriture libre.
+          Choisissez un modèle pour n&apos;avoir qu&apos;à remplir les champs, ou déposez
+          simplement un fichier à protéger.
         </p>
 
         <h3 style={pickerSection}>Modèles prédéfinis</h3>
@@ -436,7 +445,7 @@ function TemplatePicker({
 
         <div style={{ borderTop: "1px solid var(--border)", marginTop: "1.25rem", paddingTop: "1rem" }}>
           <button type="button" className="btn btn-ghost" onClick={onFree}>
-            Écriture libre (JSON brut)
+            Déposer un fichier sans modèle →
           </button>
         </div>
       </div>

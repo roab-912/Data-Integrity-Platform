@@ -12,7 +12,7 @@ export default function EntriesTable({ entries }: { entries: Entry[] }) {
   const [page, setPage] = useState(0);
 
   if (entries.length === 0) {
-    return <p className="muted">Aucune écriture pour le moment.</p>;
+    return <p className="muted">Aucun document protégé pour le moment.</p>;
   }
 
   const pageCount = Math.ceil(entries.length / PAGE_SIZE);
@@ -27,10 +27,9 @@ export default function EntriesTable({ entries }: { entries: Entry[] }) {
           <thead>
             <tr>
               <th>Date</th>
-              <th>Identifiant</th>
+              <th>Référence</th>
               <th>Statut</th>
-              <th>Tags</th>
-              <th>Empreinte</th>
+              <th>Mots-clés</th>
               <th></th>
             </tr>
           </thead>
@@ -41,7 +40,6 @@ export default function EntriesTable({ entries }: { entries: Entry[] }) {
                 <td style={mono}>{e.id}</td>
                 <td><StatusBadge status={e.status} /></td>
                 <td>{e.tags.join(", ") || "—"}</td>
-                <td style={mono}>{e.data_hash}</td>
                 <td>
                   <Link href={`/app/entries/${e.id}`} className="btn btn-ghost btn-sm">
                     Détails
